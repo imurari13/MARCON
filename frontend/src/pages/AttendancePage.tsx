@@ -12,12 +12,12 @@ import ActionBurst, { type BurstKind } from "../components/ActionBurst";
 import { useAuth } from "../context/AuthContext";
 import { dayLabel, fmtMinutes } from "../lib/format";
 
-interface Rec { _id: string; date: string; checkIn: string; checkOut: string | null; lateMinutes?: number; earlyCheckoutReason?: string | null }
+interface Rec { _id: string; date: string; checkIn: string; checkOut: string | null; lateMinutes?: number; shortMinutes?: number; lateReason?: string | null; earlyCheckoutReason?: string | null }
 interface Fix { _id: string; date: string; reason: string; status: string; requestedCheckIn?: string | null; requestedCheckOut?: string | null }
-interface MonthDay { date: string; status: "present" | "incomplete" | "leave" | "holiday" | "weekend" | "absent" | "upcoming" | "na"; minutes: number; missedPunchOut: boolean }
-interface MonthSummary { workingDays: number; present: number; incomplete: number; minutes: number; rate: number }
+interface MonthDay { date: string; status: "present" | "incomplete" | "leave" | "holiday" | "weekend" | "absent" | "upcoming" | "na"; minutes: number; missedPunchOut: boolean; shortMinutes?: number }
+interface MonthSummary { lateDays?: number; earlyDays?: number; shortMinutes?: number; workingDays: number; present: number; incomplete: number; minutes: number; rate: number }
 interface PersonalMonth { summary: MonthSummary; days: MonthDay[] }
-interface DayPolicy { isSunday: boolean; isSaturday: boolean; canCheckIn: boolean; canCheckOut: boolean }
+interface DayPolicy { isSunday: boolean; holiday?: string | null; canCheckIn: boolean; canCheckOut: boolean }
 const blankFix = { date: "", requestedCheckIn: "", requestedCheckOut: "", reason: "" };
 /** "YYYY-MM-DDTHH:mm" for a datetime-local input. */
 const localInput = (date: string, hhmm: string) => `${date}T${hhmm}`;
@@ -37,12 +37,11 @@ const shiftDurationMinutes = (start: string, end: string) => {
 };
 
 /** Circular shift-progress gauge, drawn with DrawSVG. */
-function ShiftRing({ start, end, checkIn, now }: { start: string; end: string; checkIn: string | null; now: Date }) {
+function ShiftRing({ assigned, checkIn, checkOut, now }: { assigned: number; checkIn: string | null; checkOut: string | null; now: Date }) {
   const arc = useRef<SVGCircleElement>(null);
   const checkedInAt = checkIn ? new Date(checkIn) : null;
-  const scheduledMinutes = shiftDurationMinutes(start, end);
-  const elapsedMinutes = checkedInAt ? Math.max(0, (now.getTime() - checkedInAt.getTime()) / 60_000) : 0;
-  const p = checkedInAt ? Math.max(0, Math.min(1, elapsedMinutes / scheduledMinutes)) : 0;
+  const elapsedMinutes = checkedInAt ? Math.max(0, ((checkOut ? new Date(checkOut) : now).getTime() - checkedInAt.getTime()) / 60_000) : 0;
+  const p = checkedInAt ? Math.max(0, Math.min(1, assigned ? elapsedMinutes / assigned : 1)) : 0;
   const tick = Math.round(p * 200);
   useLayoutEffect(() => { if (arc.current) gsap.set(arc.current, { drawSVG: "0% 0%" }); }, []);
   useEffect(() => {
@@ -51,12 +50,12 @@ function ShiftRing({ start, end, checkIn, now }: { start: string; end: string; c
     if (reduced()) gsap.set(arc.current, to); else gsap.to(arc.current, { ...to, duration: 1.8, ease: "expo.out" });
   }, [tick]);
   return (
-    <div className="shift-ring" aria-label={checkedInAt ? `${Math.round(p * 100)}% of assigned shift elapsed since check-in` : "Work progress starts when you check in"}>
+    <div className="shift-ring" aria-label={checkedInAt ? `${Math.round(p * 100)}% of assigned hours worked` : "Work progress starts when you check in"}>
       <svg viewBox="0 0 200 200">
         <circle cx="100" cy="100" r="86" fill="none" className="ring-track" strokeWidth="14" />
         <circle ref={arc} cx="100" cy="100" r="86" fill="none" className="ring-fill" strokeWidth="14" strokeLinecap="round" transform="rotate(-90 100 100)" />
       </svg>
-      <div><b>{Math.round(p * 100)}%</b><small>{checkedInAt ? "since check-in" : "check in to start"}</small></div>
+      <div><b>{Math.round(p * 100)}%</b><small>{checkedInAt ? "of your hours" : "check in to start"}</small></div>
     </div>
   );
 }
@@ -72,14 +71,16 @@ export default function AttendancePage() {
   const [burst, setBurst] = useState<{ kind: BurstKind; caption: string } | null>(null);
   const [correction, setCorrection] = useState(blankFix);
   const [blockedBy, setBlockedBy] = useState<string | null>(null);
-  const [dayPolicy, setDayPolicy] = useState<DayPolicy>({ isSunday: false, isSaturday: false, canCheckIn: true, canCheckOut: true });
+  const [dayPolicy, setDayPolicy] = useState<DayPolicy>({ isSunday: false, canCheckIn: true, canCheckOut: true });
   const [fixes, setFixes] = useState<Fix[] | null>(null);
   const [checkoutReason, setCheckoutReason] = useState("");
+  const [assigned, setAssigned] = useState<number | null>(null);
+  const [limits, setLimits] = useState<{ lateFrom?: string | null; shiftEndsAt?: string | null }>({});
   const [showCheckout, setShowCheckout] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const load = useCallback(async () => {
-    const [a, b, c, d] = await Promise.all([apiRequest<{ record: Rec | null; blockedBy: string | null; dayPolicy: DayPolicy }>("/attendance/today"), apiRequest<{ records: Rec[] }>("/attendance"), apiRequest<{ requests: Fix[] }>("/attendance/regularizations/mine"), apiRequest<PersonalMonth>("/attendance/summary")]);
-    setToday(a.record); setBlockedBy(a.blockedBy); setDayPolicy(a.dayPolicy); setRows(b.records); setFixes(c.requests); setMonth(d);
+    const [a, b, c, d] = await Promise.all([apiRequest<{ record: Rec | null; assignedMinutes?: number; lateFrom?: string | null; shiftEndsAt?: string | null; blockedBy: string | null; dayPolicy: DayPolicy }>("/attendance/today"), apiRequest<{ records: Rec[] }>("/attendance"), apiRequest<{ requests: Fix[] }>("/attendance/regularizations/mine"), apiRequest<PersonalMonth>("/attendance/summary")]);
+    setToday(a.record); setAssigned(a.assignedMinutes ?? null); setLimits({ lateFrom: a.lateFrom, shiftEndsAt: a.shiftEndsAt }); setBlockedBy(a.blockedBy); setDayPolicy(a.dayPolicy); setRows(b.records); setFixes(c.requests); setMonth(d);
   }, []);
   useEffect(() => { load().catch((e: Error) => toast(e.message, "bad")); }, [load, toast]);
   useEffect(() => {
@@ -102,13 +103,15 @@ export default function AttendancePage() {
   }
   async function checkOut(event: FormEvent) {
     event.preventDefault();
-    await act("/attendance/check-out", "out", { reason: checkoutReason || undefined });
+    if (state === "out") await act("/attendance/check-in", "in", { reason: checkoutReason.trim() || undefined });
+    else await act("/attendance/check-out", "out", { reason: checkoutReason.trim() || undefined });
   }
   const state = !today ? "out" : today.checkOut ? "done" : "in";
-  const assignedMinutes = shiftDurationMinutes(user?.workStartTime ?? "09:30", user?.workEndTime ?? "18:30");
-  const completedAt = today ? new Date(new Date(today.checkIn).getTime() + assignedMinutes * 60_000) : null;
-  const needsCheckoutReason = !dayPolicy.isSaturday && !!completedAt && now < completedAt;
-  const completedAtLabel = completedAt?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ?? "the end of your shift";
+  const assignedMinutes = assigned ?? shiftDurationMinutes(user?.workStartTime ?? "09:30", user?.workEndTime ?? "18:30");
+  const workedMinutes = today ? Math.round(((today.checkOut ? new Date(today.checkOut).getTime() : now.getTime()) - new Date(today.checkIn).getTime()) / 60_000) : 0;
+  const short = today ? Math.max(0, assignedMinutes - workedMinutes) : 0;
+  const late = state === "out" && !!limits.lateFrom && now >= new Date(limits.lateFrom);
+  const early = state === "in" && short > 0 && !!limits.shiftEndsAt && now < new Date(limits.shiftEndsAt);
   async function submitCorrection(event: FormEvent) {
     event.preventDefault();
     try {
@@ -127,7 +130,7 @@ export default function AttendancePage() {
     value: Math.round((d.minutes / 60) * 10) / 10,
     faded: !["present", "incomplete"].includes(d.status),
     tone: d.status === "incomplete" ? "warn" as const : "accent" as const,
-    hint: d.status === "present" ? `${fmtMinutes(d.minutes)} worked` : d.status === "incomplete" ? `${fmtMinutes(d.minutes)} so far${d.missedPunchOut ? " · missed check-out" : ""}` : d.status,
+    hint: d.status === "present" ? `${fmtMinutes(d.minutes)} worked${d.shortMinutes ? ` · ${fmtMinutes(d.shortMinutes)} short` : ""}` : d.status === "incomplete" ? `${fmtMinutes(d.minutes)} so far${d.missedPunchOut ? " · missed check-out" : ""}` : d.status,
   }));
   return (
     <>
@@ -144,13 +147,14 @@ export default function AttendancePage() {
           <small>{now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</small>
           <small>{state === "out" ? "You haven't checked in yet" : state === "in" ? `In since ${tm(today!.checkIn)} · ${dur(today!)}` : `Worked ${dur(today!)} today`}</small>
         </div>
-        <ShiftRing start={user?.workStartTime ?? "09:30"} end={user?.workEndTime ?? "18:30"} checkIn={today?.checkIn ?? null} now={now} />
+        <ShiftRing assigned={assignedMinutes} checkIn={today?.checkIn ?? null} checkOut={today?.checkOut ?? null} now={now} />
         {dayPolicy.isSunday && <p className="mute">Attendance check-in and check-out are unavailable on Sundays.</p>}
-        {dayPolicy.isSaturday && <p className="mute">Saturday check-in is available from 10:00 AM to 5:00 PM. Check-out is available from 5:00 PM onward.</p>}
-        {state !== "out" && (today?.lateMinutes ?? 0) > 0 && <span className="pill pending">Late by {today!.lateMinutes} min</span>}
-        {state === "out" && <button className="btn primary" disabled={busy || !!blockedBy || !dayPolicy.canCheckIn} title={blockedBy ? "Request a correction for your missed check-out first" : dayPolicy.isSaturday && !dayPolicy.canCheckIn ? "Saturday check-in is available from 10:00 AM to 5:00 PM" : undefined} onClick={() => void act("/attendance/check-in", "in")}>Check in</button>}
-        {state === "in" && !showCheckout && <button className="btn" disabled={busy || !dayPolicy.canCheckOut} title={dayPolicy.isSaturday && !dayPolicy.canCheckOut ? "Saturday check-out is available from 5:00 PM onward" : undefined} onClick={() => setShowCheckout(true)}>Check out</button>}
-        {state === "in" && showCheckout && <form className="grid-form" onSubmit={checkOut}><label className="span">{needsCheckoutReason ? "Early check-out clarification" : "Check-out note (optional)"}<small>{dayPolicy.isSaturday ? "Saturday check-out is available from 5:00 PM onward." : needsCheckoutReason ? `You need to complete your assigned hours by ${completedAtLabel}, or provide a clarification.` : "Your assigned shift hours are complete."}</small><input autoFocus required={needsCheckoutReason && !dayPolicy.isSaturday} value={checkoutReason} onChange={(e) => setCheckoutReason(e.target.value)} minLength={checkoutReason ? 3 : undefined} maxLength={500} placeholder={needsCheckoutReason && !dayPolicy.isSaturday ? "Explain why you need to leave before completing your shift" : "Add an optional note"} /></label><button className="btn primary" disabled={busy || !dayPolicy.canCheckOut}>Confirm check out</button><button type="button" className="btn ghost" disabled={busy} onClick={() => setShowCheckout(false)}>Cancel</button></form>}
+        {!dayPolicy.isSunday && <p className="mute">{dayPolicy.holiday ? `Day off: ${dayPolicy.holiday}` : `Late login and early logout are allowed with a reason, and are marked. Your day is ${fmtMinutes(assignedMinutes)}; anything less is recorded as a shortage.`}</p>}
+        {state === "done" && short > 0 && <span className="pill pending">{fmtMinutes(short)} short</span>}
+        {state !== "out" && (today?.lateMinutes ?? 0) > 0 && <span className="pill pending">Late login · {today!.lateMinutes} min</span>}
+        {state === "out" && !showCheckout && <button className="btn primary" disabled={busy || !!blockedBy || !dayPolicy.canCheckIn} title={blockedBy ? "Request a correction for your missed check-out first" : undefined} onClick={() => late ? setShowCheckout(true) : void act("/attendance/check-in", "in")}>Check in</button>}
+        {state === "in" && !showCheckout && <button className="btn" disabled={busy || !dayPolicy.canCheckOut} onClick={() => setShowCheckout(true)}>Check out</button>}
+        {(state === "in" || (state === "out" && !blockedBy && dayPolicy.canCheckIn)) && showCheckout && <form className="grid-form" onSubmit={checkOut}><label className="span">{late ? "Reason for late login" : early ? "Reason for early logout" : "Reason (optional)"}<small>{late ? "This day will be marked as a late login." : early ? `This day will be marked as an early logout, ${fmtMinutes(short)} short.` : short ? `If you check out now, this day is recorded as ${fmtMinutes(short)} short.` : "Your assigned hours are complete."}</small><input autoFocus required={late || early} value={checkoutReason} onChange={(e) => setCheckoutReason(e.target.value)} minLength={checkoutReason ? 3 : undefined} maxLength={500} placeholder={late || early ? "Type your reason" : "Add a note"} /></label><button className="btn primary" disabled={busy || (state === "in" && !dayPolicy.canCheckOut)}>{state === "out" ? "Check in" : "Confirm check out"}</button><button type="button" className="btn ghost" disabled={busy} onClick={() => setShowCheckout(false)}>Cancel</button></form>}
         {state === "done" && <span className="pill approved">Done for today</span>}
       </Card>
       <Card>
@@ -160,6 +164,9 @@ export default function AttendancePage() {
             <div className="kpi"><span className="kpi-num">{month.summary.present}<em>/{month.summary.workingDays}</em></span><small>Present / working days</small></div>
             <div className="kpi"><span className="kpi-num">{(month.summary.minutes / 60).toFixed(1)}<em>h</em></span><small>Hours worked</small></div>
             <div className="kpi"><span className="kpi-num">{month.summary.rate}<em>%</em></span><small>Attendance rate</small></div>
+            <div className="kpi"><span className="kpi-num">{((month.summary.shortMinutes ?? 0) / 60).toFixed(1)}<em>h</em></span><small>Shortage of hours</small></div>
+            <div className="kpi"><span className="kpi-num">{month.summary.lateDays ?? 0}</span><small>Late logins</small></div>
+            <div className="kpi"><span className="kpi-num">{month.summary.earlyDays ?? 0}</span><small>Early logouts</small></div>
             <div className="kpi"><span className="kpi-num">{month.summary.incomplete}</span><small>Incomplete punches</small></div>
           </div>
           <h3>Daily hours</h3>
@@ -186,7 +193,7 @@ export default function AttendancePage() {
         <h3>Recent days</h3>
         {!rows ? <Skeleton /> : rows.length === 0 ? <Empty icon={<IconClock />} text="No attendance yet" /> : (
           <div className="table-wrap"><table><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Total</th></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r._id}><td>{r.date}</td><td>{tm(r.checkIn)}{(r.lateMinutes ?? 0) > 0 && <small className="late-note"> · late {r.lateMinutes}m</small>}</td><td>{tm(r.checkOut)}{!r.checkOut && r.date !== todayKey() && <span className="flag" title="No check-out recorded">!</span>}{r.earlyCheckoutReason && <small className="mute"> · {r.earlyCheckoutReason}</small>}</td><td>{dur(r)}</td></tr>)}</tbody></table></div>
+            <tbody>{rows.map((r) => <tr key={r._id}><td>{r.date}</td><td>{tm(r.checkIn)}{(r.lateMinutes ?? 0) > 0 && <small className="late-note"> · late {r.lateMinutes}m</small>}{r.lateReason && <small className="mute"> · {r.lateReason}</small>}</td><td>{tm(r.checkOut)}{!r.checkOut && r.date !== todayKey() && <span className="flag" title="No check-out recorded">!</span>}{r.earlyCheckoutReason && <><small className="late-note"> · early</small><small className="mute"> · {r.earlyCheckoutReason}</small></>}</td><td>{dur(r)}{(r.shortMinutes ?? 0) > 0 && <small className="late-note"> · {fmtMinutes(r.shortMinutes!)} short</small>}</td></tr>)}</tbody></table></div>
         )}
       </Card>
       {burst && <ActionBurst kind={burst.kind} caption={burst.caption} onDone={() => setBurst(null)} />}

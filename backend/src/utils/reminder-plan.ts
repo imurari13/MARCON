@@ -1,4 +1,4 @@
-import { isCompanyWeeklyHoliday, isSaturday } from "./date.js";
+import { isCompanyWeeklyHoliday } from "./date.js";
 
 export type ReminderKind = "PRE_SHIFT" | "SHIFT_STARTED" | "RUNNING_LATE" | "CHECKOUT_DUE";
 
@@ -18,10 +18,9 @@ export interface PlanInput {
   grace: number;         // late grace period, minutes
 }
 
-/** Saturdays only open for check-in at 10:00 and for check-out at 17:00. */
+/** Shift hours for a working day; Saturdays follow the same shift as weekdays. */
 export function effectiveHours(date: string, start: string, end: string): { start: number; end: number } | null {
   if (isCompanyWeeklyHoliday(date)) return null;
-  if (isSaturday(date)) return { start: Math.max(toMinutes(start), 10 * 60), end: 17 * 60 };
   const s = toMinutes(start), e = toMinutes(end);
   return e > s ? { start: s, end: e } : { start: s, end: e + 24 * 60 };
 }

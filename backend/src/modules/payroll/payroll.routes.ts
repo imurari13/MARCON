@@ -73,7 +73,9 @@ payrollRouter.post("/runs", requireRole("CEO", "HR"), async (req, res, next) => 
       const leaveFraction = (date: string) => Math.min(1, leaves.reduce((total, leave) => total + (leave.startDate <= date && leave.endDate >= date ? (leave.halfDay ? 0.5 : 1) : 0), 0));
       const absentDays = workdays.reduce((total, date) => total + (present.has(date) ? 0 : 1 - leaveFraction(date)), 0);
       const scheduledMinutes = (user.workStartTime ?? "09:30").split(":").reduce((total, value, index) => total + Number(value) * (index ? 1 : 60), 0);
+      // Flexible hours: late days are marked with a reason for HR but do not cut pay. Older records keep the old rule.
       const lateMarks = attendance.filter(record => {
+        if (record.assignedMinutes) return false;
         const [hours, minutes] = timeOf(record.checkIn).split(":").map(Number);
         return (hours ?? 0) * 60 + (minutes ?? 0) > scheduledMinutes + 10;
       }).length;

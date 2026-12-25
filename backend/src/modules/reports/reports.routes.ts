@@ -30,7 +30,7 @@ async function loadMonth(month: string) {
   const today = todayISO(), now = new Date();
   const [people, records, leaves, holidays] = await Promise.all([
     User.find({ isActive: true }).sort({ employeeId: 1 }).select("employeeId name role department createdAt").lean<Person[]>(),
-    Attendance.find({ date: { $gte: start, $lte: end } }).select("userId date checkIn checkOut").lean<(AttRec & { userId: Types.ObjectId })[]>(),
+    Attendance.find({ date: { $gte: start, $lte: end } }).select("userId date checkIn checkOut assignedMinutes lateMinutes lateReason earlyCheckoutReason").lean<(AttRec & { userId: Types.ObjectId })[]>(),
     LeaveRequest.find({ status: "APPROVED", startDate: { $lte: end }, endDate: { $gte: start } }).select("userId leaveType startDate endDate halfDay durationDays").lean<(LeaveSpan & { userId: Types.ObjectId; durationDays: number })[]>(),
     Holiday.find({ date: { $gte: start, $lte: end } }).select("date").lean<{ date: string }[]>(),
   ]);
@@ -55,7 +55,7 @@ reportsRouter.get("/month", async (req, res, next) => {
     const month = monthParam(req.query.month);
     if (!month) { res.status(400).json({ error: "Invalid month" }); return; }
     const { rows, today } = await loadMonth(month);
-    const totals = rows.reduce((t, r) => ({ present: t.present + r.summary.present, leave: t.leave + r.summary.leave, absent: t.absent + r.summary.absent, minutes: t.minutes + r.summary.minutes, incomplete: t.incomplete + r.summary.incomplete, missedPunchOuts: t.missedPunchOuts + r.summary.missedPunchOuts, workingDays: t.workingDays + r.summary.workingDays, calendarDays: t.calendarDays + r.summary.calendarDays }), { present: 0, leave: 0, absent: 0, minutes: 0, incomplete: 0, missedPunchOuts: 0, workingDays: 0, calendarDays: 0 });
+    const totals = rows.reduce((t, r) => ({ present: t.present + r.summary.present, leave: t.leave + r.summary.leave, absent: t.absent + r.summary.absent, minutes: t.minutes + r.summary.minutes, shortMinutes: t.shortMinutes + r.summary.shortMinutes, lateDays: t.lateDays + r.summary.lateDays, earlyDays: t.earlyDays + r.summary.earlyDays, incomplete: t.incomplete + r.summary.incomplete, missedPunchOuts: t.missedPunchOuts + r.summary.missedPunchOuts, workingDays: t.workingDays + r.summary.workingDays, calendarDays: t.calendarDays + r.summary.calendarDays }), { present: 0, leave: 0, absent: 0, shortMinutes: 0, lateDays: 0, earlyDays: 0, minutes: 0, incomplete: 0, missedPunchOuts: 0, workingDays: 0, calendarDays: 0 });
     const daily = (rows[0]?.days ?? []).map((d, i) => ({
       date: d.date,
       present: rows.filter((r) => r.days[i]?.status === "present").length,
@@ -97,13 +97,13 @@ reportsRouter.get("/export", async (req, res, next) => {
     const book = buildXlsx([
       {
         name: "Summary",
-        columns: [{ header: "Employee ID", width: 14 }, { header: "Name", width: 26 }, { header: "Department", width: 18 }, { header: "Role", width: 11 }, { header: "Working days", width: 14 }, { header: "Present", width: 10 }, { header: "Incomplete", width: 12 }, { header: "On leave", width: 10 }, { header: "Absent", width: 10 }, { header: "Hours worked", width: 14 }, { header: "Avg hours / day", width: 15 }, { header: "Missed punch-outs", width: 18 }, { header: "Attendance %", width: 14 }],
-        rows: rows.map((r) => [r.employeeId, r.name, r.department, r.role, r.summary.workingDays, r.summary.present, r.summary.incomplete, r.summary.leave, r.summary.absent, hours(r.summary.minutes), hours(r.summary.avgMinutes), r.summary.missedPunchOuts, r.summary.rate]),
+        columns: [{ header: "Employee ID", width: 14 }, { header: "Name", width: 26 }, { header: "Department", width: 18 }, { header: "Role", width: 11 }, { header: "Working days", width: 14 }, { header: "Present", width: 10 }, { header: "Incomplete", width: 12 }, { header: "On leave", width: 10 }, { header: "Absent", width: 10 }, { header: "Hours worked", width: 14 }, { header: "Shortage (hours)", width: 16 }, { header: "Late logins", width: 12 }, { header: "Early logouts", width: 13 }, { header: "Avg hours / day", width: 15 }, { header: "Missed punch-outs", width: 18 }, { header: "Attendance %", width: 14 }],
+        rows: rows.map((r) => [r.employeeId, r.name, r.department, r.role, r.summary.workingDays, r.summary.present, r.summary.incomplete, r.summary.leave, r.summary.absent, hours(r.summary.minutes), hours(r.summary.shortMinutes), r.summary.lateDays, r.summary.earlyDays, hours(r.summary.avgMinutes), r.summary.missedPunchOuts, r.summary.rate]),
       },
       {
         name: "Daily log",
-        columns: [{ header: "Date", width: 12 }, { header: "Employee ID", width: 14 }, { header: "Name", width: 26 }, { header: "Status", width: 12 }, { header: "Check-in", width: 10 }, { header: "Check-out", width: 10 }, { header: "Hours", width: 9 }, { header: "Note", width: 24 }],
-        rows: rows.flatMap((r) => r.days.filter((d) => d.status !== "na").map((d) => [d.date, r.employeeId, r.name, label[d.status] ?? d.status, d.checkIn, d.checkOut, d.status === "present" ? hours(d.minutes) : null, d.missedPunchOut ? "Missed punch-out" : d.leaveType ? `${d.leaveType.charAt(0)}${d.leaveType.slice(1).toLowerCase()} leave` : null])),
+        columns: [{ header: "Date", width: 12 }, { header: "Employee ID", width: 14 }, { header: "Name", width: 26 }, { header: "Status", width: 12 }, { header: "Check-in", width: 10 }, { header: "Check-out", width: 10 }, { header: "Hours", width: 9 }, { header: "Shortage (hours)", width: 16 }, { header: "Note", width: 24 }, { header: "Late by (min)", width: 13 }, { header: "Late login reason", width: 34 }, { header: "Early logout reason", width: 34 }],
+        rows: rows.flatMap((r) => r.days.filter((d) => d.status !== "na").map((d) => [d.date, r.employeeId, r.name, label[d.status] ?? d.status, d.checkIn, d.checkOut, d.status === "present" ? hours(d.minutes) : null, d.shortMinutes ? hours(d.shortMinutes) : null, d.missedPunchOut ? "Missed punch-out" : d.leaveType ? `${d.leaveType.charAt(0)}${d.leaveType.slice(1).toLowerCase()} leave` : null, d.lateMinutes || null, d.lateReason, d.earlyReason])),
       },
       {
         name: "Leave",

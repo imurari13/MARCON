@@ -122,3 +122,12 @@ html[data-focus="true"] .signs{display:none}
 @media print{.workspace main::before{display:none}}
 .page-loading{gap:0}.page-loading span{margin-bottom:var(--gap)}
 .hero h1{width:max-content}
+/* check-in / check-out panel */
+.nudge-go{flex:1 1 100%;min-height:58px;border-radius:16px;font-size:19px}
+.hero .nudge-copy b{font-size:21px}
+.nudge-bar{flex:1 1 100%;height:8px;border-radius:9px;background:#f0e4e8;overflow:hidden}.nudge-bar i{display:block;height:100%;border-radius:9px;background:#0f8a63}.nudge.warn .nudge-bar i{background:#c47c00}
+.nudge-confirm{flex:1 1 100%;display:grid;gap:12px}.nudge-confirm label{display:grid;gap:8px;font-weight:600}.nudge-confirm input{width:100%;background:#fff;color:#260d18;border-color:#b9a3ad}
+.nudge-confirm>div{display:flex;gap:10px}.nudge-confirm .btn{flex:1;min-height:52px}.nudge-confirm .btn:not(.primary){background:#fff;color:#260d18;border-color:#d9c8cf}
+@media(max-width:860px){.clock-card>.btn,.clock-card>.grid-form{order:-1}}
+.daylist .day-why{grid-column:1/-1;flex:1 1 100%;color:var(--mute);overflow-wrap:anywhere}
+.daylist li .day-why{display:block}.daylist li b small{display:inline}

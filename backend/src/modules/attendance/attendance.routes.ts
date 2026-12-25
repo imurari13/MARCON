@@ -10,8 +10,8 @@ import { env } from "../../config/env.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { audit } from "../../utils/audit.js";
-import { buildMonth, firstOpenPunch, type AttRec, type LeaveSpan } from "../../utils/attendance-calc.js";
-import { dateISOOf, isCompanyWeeklyHoliday, isMonthKey, isObjectId, isRealDate, isSaturday, isSaturdayCheckInTime, isSaturdayCheckOutTime, isSunday, monthBounds, shiftDurationMinutes, timeOf, todayISO } from "../../utils/date.js";
+import { buildMonth, firstOpenPunch, shortageOf, type AttRec, type LeaveSpan } from "../../utils/attendance-calc.js";
+import { dateISOOf, isCompanyWeeklyHoliday, isMonthKey, isObjectId, isRealDate, isSunday, monthBounds, shiftDurationMinutes, timeOf, todayISO } from "../../utils/date.js";
 
 export const attendanceRouter = Router();
 attendanceRouter.use(requireAuth);
@@ -37,86 +37,108 @@ async function unresolvedPunch(userId: string): Promise<string | null> {
   return firstOpenPunch(open.filter((o) => !covered.has(o.date)), today);
 }
 
+interface Shift { workStartTime?: string | null; workEndTime?: string | null }
+const assignedMinutesFor = (user: Shift | null) => shiftDurationMinutes(user?.workStartTime ?? "09:30", user?.workEndTime ?? "18:30");
+const halfDayLeave = async (userId: string, date: string) => !!(await LeaveRequest.exists({ userId, status: "APPROVED", halfDay: true, startDate: { $lte: date }, endDate: { $gte: date } }));
+
+/** The instant at which the company clock shows this many minutes past today's midnight. */
+const todayAt = (minutes: number): Date => { const now = new Date(); return new Date(Math.floor(now.getTime() / 60_000) * 60_000 + (minutes - minutesOf(timeOf(now))) * 60_000); };
+const shiftEndMinutes = (user: Shift | null) => minutesOf(user?.workStartTime ?? "09:30") + assignedMinutesFor(user);
+/** Leaving early means going before the shift ends with assigned hours still missing. */
+const leftEarly = (checkOut: Date, date: string, user: Shift | null, shortMinutes: number) => shortMinutes > 0 && dateISOOf(checkOut) === date && minutesOf(timeOf(checkOut)) < shiftEndMinutes(user);
+const reasonSchema = z.object({ reason: z.string().trim().min(3).max(500).optional() });
+
 attendanceRouter.get("/today", async (_req, res, next) => {
   try {
     const userId = res.locals.user.id as string;
     const today = todayISO();
-    const now = new Date();
-    const saturday = isSaturday(today);
     const sunday = isSunday(today);
-    const [record, blockedBy, holiday] = await Promise.all([Attendance.findOne({ userId, date: today }).lean(), unresolvedPunch(userId), Holiday.findOne({ date: today }).select("name").lean()]);
+    const [record, blockedBy, holiday, user, halfDay] = await Promise.all([Attendance.findOne({ userId, date: today }).lean(), unresolvedPunch(userId), Holiday.findOne({ date: today }).select("name").lean(), User.findById(userId).select("workStartTime workEndTime").lean(), halfDayLeave(userId, today)]);
+    const dayOff = !!holiday || isCompanyWeeklyHoliday(today);
     res.json({
       record,
+      // Hours expected today; nothing is expected on a day off.
+      assignedMinutes: dayOff ? 0 : Math.round((record?.assignedMinutes ?? assignedMinutesFor(user)) * (halfDay ? 0.5 : 1)),
+      // From lateFrom on, check-in needs a reason; so does check-out before shiftEndsAt with hours missing.
+      lateFrom: dayOff || halfDay ? null : todayAt(minutesOf(user?.workStartTime ?? "09:30") + LATE_GRACE_MINUTES + 1),
+      shiftEndsAt: dayOff ? null : todayAt(shiftEndMinutes(user)),
       blockedBy,
       dayPolicy: {
         isSunday: sunday,
-        isSaturday: saturday,
         holiday: holiday?.name ?? (isCompanyWeeklyHoliday(today) ? "Company weekly off" : null),
-        canCheckIn: !sunday && (!saturday || isSaturdayCheckInTime(now)),
-        canCheckOut: !sunday && (!saturday || isSaturdayCheckOutTime(now)),
+        canCheckIn: !sunday && !holiday,
+        canCheckOut: !sunday,
       },
     });
   } catch (e) { next(e); }
 });
 
-attendanceRouter.post("/check-in", async (_req, res, next) => {
+attendanceRouter.post("/check-in", async (req, res, next) => {
   try {
+    const parsed = reasonSchema.safeParse(req.body ?? {});
+    if (!parsed.success) { res.status(400).json({ error: "Enter a reason of at least 3 characters" }); return; }
     const userId = res.locals.user.id as string;
     const today = todayISO();
     if (isSunday(today)) { res.status(409).json({ error: "Attendance check-in is unavailable on Sundays" }); return; }
-    if (isSaturday(today) && !isSaturdayCheckInTime(new Date())) {
-      res.status(409).json({ error: "Saturday check-in is available from 10:00 AM to 5:00 PM" });
-      return;
-    }
-    const [holiday, blockedBy, user] = await Promise.all([Holiday.findOne({ date: today }).select("name").lean(), unresolvedPunch(userId), User.findById(userId).select("workStartTime").lean()]);
+    const [holiday, blockedBy, user, halfDay] = await Promise.all([Holiday.findOne({ date: today }).select("name").lean(), unresolvedPunch(userId), User.findById(userId).select("workStartTime workEndTime").lean(), halfDayLeave(userId, today)]);
     if (holiday) { res.status(409).json({ error: `Today is a holiday: ${holiday.name}` }); return; }
     if (blockedBy) { res.status(409).json({ error: `You didn't check out on ${blockedBy}. Request a correction for that day first, then you can check in.`, blockedBy }); return; }
     const checkedInAt = new Date();
+    const lateMinutes = halfDay || isCompanyWeeklyHoliday(today) ? 0 : lateMinutesFor(checkedInAt, user?.workStartTime ?? "09:30");
+    if (lateMinutes && !parsed.data.reason) { res.status(400).json({ error: "You are checking in late. Give a reason to continue.", reasonRequired: true }); return; }
     const rec = await Attendance.findOneAndUpdate(
       { userId, date: today },
-      { $setOnInsert: { checkIn: checkedInAt, lateMinutes: lateMinutesFor(checkedInAt, user?.workStartTime ?? "09:30") } },
+      { $setOnInsert: { checkIn: checkedInAt, lateMinutes, lateReason: (lateMinutes && parsed.data.reason) || null, assignedMinutes: assignedMinutesFor(user) } },
       { upsert: true, returnDocument: "after" },
     );
     res.status(201).json({ record: rec });
   } catch (e) { next(e); }
 });
 
-const checkOutSchema = z.object({ reason: z.string().trim().min(3).max(500).optional() });
-
 attendanceRouter.post("/check-out", async (req, res, next) => {
   try {
-    const parsed = checkOutSchema.safeParse(req.body);
-    if (!parsed.success) { res.status(400).json({ error: "Enter an early check-out reason of at least 3 characters" }); return; }
+    const parsed = reasonSchema.safeParse(req.body ?? {});
+    if (!parsed.success) { res.status(400).json({ error: "Enter a reason of at least 3 characters" }); return; }
     const checkedOutAt = new Date();
     const today = dateISOOf(checkedOutAt);
     if (isSunday(today)) { res.status(409).json({ error: "Attendance check-out is unavailable on Sundays" }); return; }
-    const saturday = isSaturday(today);
-    if (saturday && !isSaturdayCheckOutTime(checkedOutAt)) {
-      res.status(409).json({ error: "Saturday check-out is available from 5:00 PM onward" });
-      return;
-    }
-    const [user, openRecord] = await Promise.all([
+    const [user, openRecord, halfDay, holiday] = await Promise.all([
       User.findById(res.locals.user.id).select("workStartTime workEndTime").lean(),
-      Attendance.findOne({ userId: res.locals.user.id, date: today, checkOut: null }).select("_id checkIn").lean(),
+      Attendance.findOne({ userId: res.locals.user.id, date: today, checkOut: null }).select("_id checkIn assignedMinutes").lean(),
+      halfDayLeave(res.locals.user.id, today),
+      Holiday.exists({ date: today }),
     ]);
     if (!openRecord) { res.status(409).json({ error: "No open check-in for today" }); return; }
-    const shiftMinutes = shiftDurationMinutes(user?.workStartTime ?? "09:30", user?.workEndTime ?? "18:30");
-    const early = !saturday && checkedOutAt.getTime() - openRecord.checkIn.getTime() < shiftMinutes * 60_000;
-    if (early && !parsed.data.reason) { res.status(400).json({ error: "A clarification is required until you complete your assigned shift hours" }); return; }
+    // Leaving early is allowed with a reason; the missing time is also recorded as a shortage of work hours.
+    const assignedMinutes = openRecord.assignedMinutes ?? assignedMinutesFor(user);
+    const shortMinutes = holiday || isCompanyWeeklyHoliday(today) ? 0 : shortageOf({ checkIn: openRecord.checkIn, checkOut: checkedOutAt, assignedMinutes }, halfDay);
+    const early = leftEarly(checkedOutAt, today, user, shortMinutes);
+    if (early && !parsed.data.reason) { res.status(400).json({ error: "You are checking out early. Give a reason to continue.", reasonRequired: true }); return; }
     const rec = await Attendance.findOneAndUpdate(
       { _id: openRecord._id, checkOut: null },
-      { $set: { checkOut: checkedOutAt, earlyCheckoutReason: early ? parsed.data.reason : null } },
+      { $set: { checkOut: checkedOutAt, assignedMinutes, earlyCheckoutReason: (early && parsed.data.reason) || null } },
       { returnDocument: "after" },
     );
     if (!rec) { res.status(409).json({ error: "Your attendance record changed. Please refresh and try again." }); return; }
-    if (early) void audit(req, "ATTENDANCE_EARLY_CHECKOUT", "Attendance", rec.id, { reason: parsed.data.reason });
-    res.json({ record: rec });
+    if (early) void audit(req, "ATTENDANCE_EARLY_CHECKOUT", "Attendance", rec.id, { shortMinutes, reason: parsed.data.reason });
+    res.json({ record: rec, shortMinutes });
   } catch (e) { next(e); }
 });
 
 attendanceRouter.get("/", async (_req, res, next) => {
   try {
-    res.json({ records: await Attendance.find({ userId: res.locals.user.id }).sort({ date: -1 }).limit(31).lean() });
+    const userId = res.locals.user.id as string;
+    const records = await Attendance.find({ userId }).sort({ date: -1 }).limit(31).lean();
+    const oldest = records.at(-1)?.date;
+    const [leaves, holidays] = oldest ? await Promise.all([
+      LeaveRequest.find({ userId, status: "APPROVED", endDate: { $gte: oldest } }).select("startDate endDate halfDay").lean(),
+      Holiday.find({ date: { $gte: oldest } }).distinct("date"),
+    ]) : [[], []];
+    res.json({ records: records.map((r) => {
+      const leave = leaves.find((l) => l.startDate <= r.date && l.endDate >= r.date);
+      const off = isCompanyWeeklyHoliday(r.date) || holidays.includes(r.date) || (!!leave && !leave.halfDay);
+      return { ...r, shortMinutes: off ? 0 : shortageOf(r, !!leave) };
+    }) });
   } catch (e) { next(e); }
 });
 
@@ -128,7 +150,7 @@ attendanceRouter.get("/summary", async (req, res, next) => {
     const userId = res.locals.user.id as string;
     const { start, end } = monthBounds(month);
     const [records, leaves, holidays, employee] = await Promise.all([
-      Attendance.find({ userId, date: { $gte: start, $lte: end } }).select("date checkIn checkOut").lean<AttRec[]>(),
+      Attendance.find({ userId, date: { $gte: start, $lte: end } }).select("date checkIn checkOut assignedMinutes lateMinutes lateReason earlyCheckoutReason").lean<AttRec[]>(),
       LeaveRequest.find({ userId, status: "APPROVED", startDate: { $lte: end }, endDate: { $gte: start } }).select("leaveType startDate endDate halfDay").lean<LeaveSpan[]>(),
       Holiday.find({ date: { $gte: start, $lte: end } }).select("date").lean<{ date: string }[]>(),
       User.findById(userId).select("createdAt").lean<{ createdAt?: Date }>(),
@@ -201,17 +223,27 @@ for (const [action, status] of [["approve", "APPROVED"], ["reject", "REJECTED"]]
       if (!request) { res.status(409).json({ error: "Request is no longer pending, or you cannot review your own" }); return; }
 
       if (status === "APPROVED") {
-        const changes: Record<string, Date | number> = {};
+        const changes: Record<string, Date | number | string | null> = {};
         if (request.requestedCheckIn) changes.checkIn = request.requestedCheckIn;
         if (request.requestedCheckOut) changes.checkOut = request.requestedCheckOut;
-        const existing = await Attendance.findOne({ userId: request.userId, date: request.date }).select("_id checkIn").lean();
+        const existing = await Attendance.findOne({ userId: request.userId, date: request.date }).select("_id checkIn checkOut assignedMinutes lateReason earlyCheckoutReason").lean();
         const checkIn = request.requestedCheckIn ?? existing?.checkIn;
-        const employee = await User.findById(request.userId).select("workStartTime").lean();
-        if (checkIn) changes.lateMinutes = lateMinutesFor(checkIn, employee?.workStartTime ?? "09:30");
+        const employee = await User.findById(request.userId).select("workStartTime workEndTime").lean();
+        if (existing && !existing.assignedMinutes) { if (checkIn) changes.lateMinutes = lateMinutesFor(checkIn, employee?.workStartTime ?? "09:30"); }
+        else if (checkIn) {
+          // Work the marks out again from the corrected times; the correction's own reason stands in for a missing one.
+          const [halfDay, holiday] = await Promise.all([halfDayLeave(String(request.userId), request.date), Holiday.exists({ date: request.date })]);
+          const off = !!holiday || isCompanyWeeklyHoliday(request.date);
+          const assignedMinutes = existing?.assignedMinutes ?? assignedMinutesFor(employee);
+          const checkOut = request.requestedCheckOut ?? existing?.checkOut ?? null;
+          const late = off || halfDay ? 0 : lateMinutesFor(checkIn, employee?.workStartTime ?? "09:30");
+          const early = !!checkOut && !off && leftEarly(checkOut, request.date, employee, shortageOf({ checkIn, checkOut, assignedMinutes }, halfDay));
+          Object.assign(changes, { assignedMinutes, lateMinutes: late, lateReason: late ? existing?.lateReason ?? request.reason : null, earlyCheckoutReason: early ? existing?.earlyCheckoutReason ?? request.reason : null });
+        }
         if (existing) await Attendance.updateOne({ _id: existing._id }, { $set: changes });
         else {
           const correctedCheckIn = request.requestedCheckIn ?? request.requestedCheckOut ?? new Date();
-          await Attendance.create({ userId: request.userId, date: request.date, checkIn: correctedCheckIn, lateMinutes: lateMinutesFor(correctedCheckIn, employee?.workStartTime ?? "09:30"), ...(request.requestedCheckOut ? { checkOut: request.requestedCheckOut } : {}) });
+          await Attendance.create({ userId: request.userId, date: request.date, assignedMinutes: assignedMinutesFor(employee), ...changes, checkIn: correctedCheckIn });
         }
       }
       await Notification.create({ userId: request.userId, title: `Attendance correction ${status.toLowerCase()}`, body: `Your correction for ${request.date} was ${status.toLowerCase()}.`, type: "ATTENDANCE", link: "/attendance" });

@@ -30,9 +30,10 @@ test("no reminders on Sundays or the second Saturday", () => {
   assert.equal(at("09:20", { date: "2026-12-20" }), null);
   assert.equal(at("10:50", { date: "2026-12-12" }), null);
 });
-test("Saturdays start at 10:00 at the earliest", () => {
-  assert.equal(at("09:20", { date: "2026-12-26" }), null);
-  assert.equal(at("09:50", { date: "2026-12-26" }), "PRE_SHIFT");
+test("working Saturdays follow the same shift as weekdays", () => {
+  assert.equal(at("09:20", { date: "2026-12-26" }), "PRE_SHIFT");
+  assert.equal(at("18:29", { date: "2026-12-26", checkedIn: true }), null);
+  assert.equal(at("18:30", { date: "2026-12-26", checkedIn: true }), "CHECKOUT_DUE");
 });
 test("overnight shifts get no same-day check-out nudge", () => {
   assert.equal(dueReminder({ ...base, start: "22:00", end: "07:00", checkedIn: true, nowMinutes: toMinutes("07:00") }), null);

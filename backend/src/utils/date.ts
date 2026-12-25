@@ -51,13 +51,6 @@ export const shiftDurationMinutes = (start: string, end: string): number => {
   return duration > 0 ? duration : duration + 24 * 60;
 };
 
-export const isSaturdayCheckInTime = (instant: Date): boolean => {
-  const minutes = minutesOf(timeOf(instant));
-  return minutes >= 10 * 60 && minutes <= 17 * 60;
-};
-
-export const isSaturdayCheckOutTime = (instant: Date): boolean => minutesOf(timeOf(instant)) >= 17 * 60;
-
 export const isWeekend = (iso: string): boolean => {
   const w = weekdayOf(iso);
   return w === 0 || w === 6;

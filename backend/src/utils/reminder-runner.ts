@@ -23,12 +23,12 @@ const deliver = notifyUser;
 
 function messageFor(kind: ReminderKind, date: string, start: string, end: string): Message {
   const link = "/attendance";
-  const grace = env.LATE_GRACE_MINUTES;
+  const lateAt = hhmm(toMinutes(start) + env.LATE_GRACE_MINUTES);
   switch (kind) {
-    case "PRE_SHIFT": return { key: `PRE_SHIFT:${date}`, type: "REMINDER", title: `Your shift starts at ${start}`, body: `Get ready to check in. You have a ${grace}-minute grace period after ${start} before you are marked late.`, link, subject: `Reminder: your shift starts at ${start}`, tone: "info", cta: "Check in" };
-    case "SHIFT_STARTED": return { key: `SHIFT_STARTED:${date}`, type: "REMINDER", title: "Your shift has started — check in", body: `Check in by ${hhmm(toMinutes(start) + grace)} to stay on time.`, link, subject: "Your shift has started — please check in", tone: "warn", cta: "Check in now" };
-    case "RUNNING_LATE": return { key: `RUNNING_LATE:${date}`, type: "REMINDER", title: "You haven’t checked in yet", body: `Your shift started at ${start} and you are now being marked late. Check in as soon as you can, or request leave or work from home if you are not coming in.`, link, subject: "You haven’t checked in yet — you’re running late", tone: "bad", cta: "Check in now" };
-    case "CHECKOUT_DUE": return { key: `CHECKOUT_DUE:${date}`, type: "REMINDER", title: "Shift complete — don’t forget to check out", body: `Your hours end at ${end}. Check out so today’s attendance is complete.`, link, subject: "Don’t forget to check out", tone: "ok", cta: "Check out" };
+    case "PRE_SHIFT": return { key: `PRE_SHIFT:${date}`, type: "REMINDER", title: `Your shift starts at ${start}`, body: `Remember to check in. After ${lateAt} you will need to give a reason.`, link, subject: `Reminder: your shift starts at ${start}`, tone: "info", cta: "Check in" };
+    case "SHIFT_STARTED": return { key: `SHIFT_STARTED:${date}`, type: "REMINDER", title: "Your shift has started — check in", body: `Check in by ${lateAt}. After that you will need to give a reason.`, link, subject: "Your shift has started — please check in", tone: "warn", cta: "Check in now" };
+    case "RUNNING_LATE": return { key: `RUNNING_LATE:${date}`, type: "REMINDER", title: "You haven’t checked in yet", body: `Your shift started at ${start}. You can still check in by giving a reason, and it will be marked as a late login. Or request leave or work from home if you are not coming in.`, link, subject: "You haven’t checked in yet", tone: "bad", cta: "Check in now" };
+    case "CHECKOUT_DUE": return { key: `CHECKOUT_DUE:${date}`, type: "REMINDER", title: "Shift complete — don’t forget to check out", body: `Your shift ends at ${end}. Once your assigned hours are done, check out so today’s attendance is complete.`, link, subject: "Don’t forget to check out", tone: "ok", cta: "Check out" };
   }
 }
 

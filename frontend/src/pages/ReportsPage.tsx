@@ -11,17 +11,17 @@ import { countUp } from "../hooks/useMotion";
 import { reduced } from "../lib/gsap";
 import { cap, dayLabel, fmtMinutes, monthLabel, shiftMonth } from "../lib/format";
 
-interface EmpRow { id: string; employeeId: string; name: string; role: string; department: string; workingDays: number; calendarDays: number; present: number; incomplete: number; leave: number; absent: number; minutes: number; avgMinutes: number; missedPunchOuts: number; rate: number; calendarRate: number; hours: number }
+interface EmpRow { id: string; employeeId: string; name: string; role: string; department: string; workingDays: number; calendarDays: number; present: number; incomplete: number; leave: number; absent: number; minutes: number; avgMinutes: number; shortMinutes?: number; lateDays?: number; earlyDays?: number; missedPunchOuts: number; rate: number; calendarRate: number; hours: number }
 interface MonthData {
   month: string; today: string;
-  totals: { headcount: number; present: number; incomplete: number; leave: number; absent: number; hours: number; rate: number; calendarRate: number; missedPunchOuts: number; workingDays: number; calendarDays: number };
+  totals: { headcount: number; present: number; incomplete: number; leave: number; absent: number; hours: number; shortMinutes?: number; lateDays?: number; earlyDays?: number; rate: number; calendarRate: number; missedPunchOuts: number; workingDays: number; calendarDays: number };
   daily: { date: string; present: number; checkedIn: number; onLeave: number; working: boolean }[];
   employees: EmpRow[];
 }
-interface DayRow { date: string; status: "present" | "incomplete" | "leave" | "holiday" | "weekend" | "absent" | "upcoming" | "na"; checkIn: string | null; checkOut: string | null; minutes: number; missedPunchOut: boolean; leaveType: string | null }
+interface DayRow { date: string; status: "present" | "incomplete" | "leave" | "holiday" | "weekend" | "absent" | "upcoming" | "na"; checkIn: string | null; checkOut: string | null; minutes: number; shortMinutes?: number; lateMinutes?: number; lateReason?: string | null; earlyReason?: string | null; missedPunchOut: boolean; leaveType: string | null }
 interface Detail { employee: { id: string; employeeId: string; name: string; role: string; department: string }; summary: Omit<EmpRow, "id" | "employeeId" | "name" | "role" | "department">; days: DayRow[] }
 
-type SortKey = "name" | "present" | "incomplete" | "leave" | "absent" | "hours" | "avgMinutes" | "rate";
+type SortKey = "name" | "present" | "incomplete" | "leave" | "absent" | "hours" | "shortMinutes" | "lateDays" | "earlyDays" | "avgMinutes" | "rate";
 const thisMonth = () => new Date().toLocaleDateString("en-CA").slice(0, 7);
 const STATUS_TEXT: Record<DayRow["status"], string> = { present: "Present", incomplete: "Incomplete punch", leave: "On leave", holiday: "Holiday", weekend: "Weekend", absent: "Absent", upcoming: "Upcoming", na: "—" };
 
@@ -87,6 +87,9 @@ function EmployeeDrawer({ month, id, onClose }: { month: string; id: string; onC
               <Kpi label="Days present" value={d.summary.present} />
               <Kpi label="Incomplete punches" value={d.summary.incomplete} />
               <Kpi label="Hours worked" value={d.summary.minutes / 60} decimals={1} />
+              <Kpi label="Shortage of hours" value={(d.summary.shortMinutes ?? 0) / 60} decimals={1} />
+              <Kpi label="Late logins" value={d.summary.lateDays ?? 0} />
+              <Kpi label="Early logouts" value={d.summary.earlyDays ?? 0} />
               <Kpi label="On leave" value={d.summary.leave} decimals={d.summary.leave % 1 ? 1 : 0} />
               <Kpi label="Absent" value={d.summary.absent} decimals={d.summary.absent % 1 ? 1 : 0} />
             </div>
@@ -100,7 +103,8 @@ function EmployeeDrawer({ month, id, onClose }: { month: string; id: string; onC
                   <span>{dayLabel(x.date)}</span>
                   <em className={`dot ${x.status}`}>{x.status === "leave" && x.leaveType ? `${cap(x.leaveType)} leave` : STATUS_TEXT[x.status]}</em>
                   <small>{x.status === "present" ? `${x.checkIn ?? "—"} – ${x.checkOut ?? "—"}` : x.status === "incomplete" ? (x.missedPunchOut ? `${x.checkIn} · no check-out` : `${x.checkIn} · shift in progress`) : ""}</small>
-                  <b>{x.status === "present" ? fmtMinutes(x.minutes) : ""}</b>
+                  <b>{x.status === "present" ? fmtMinutes(x.minutes) : ""}{!!x.shortMinutes && <small className="late-note"> · {fmtMinutes(x.shortMinutes)} short</small>}</b>
+                  {(!!x.lateMinutes || x.earlyReason) && <small className="day-why">{[x.lateMinutes ? `Late login ${x.lateMinutes} min: ${x.lateReason ?? "no reason"}` : "", x.earlyReason ? `Early logout: ${x.earlyReason}` : ""].filter(Boolean).join(" · ")}</small>}
                 </li>
               ))}
             </ul>
@@ -180,6 +184,9 @@ export default function ReportsPage() {
           <div className="kpis" data-r>
             <Kpi label="Attendance rate" value={data.totals.rate} suffix="%" />
             <Kpi label="Hours worked" value={data.totals.hours} decimals={1} />
+            <Kpi label="Shortage of hours" value={(data.totals.shortMinutes ?? 0) / 60} decimals={1} tone={data.totals.shortMinutes ? "warn" : undefined} />
+            <Kpi label="Late logins" value={data.totals.lateDays ?? 0} />
+            <Kpi label="Early logouts" value={data.totals.earlyDays ?? 0} />
             <Kpi label="Days present" value={data.totals.present} suffix={`/${data.totals.workingDays}`} />
             <Kpi label="Incomplete punches" value={data.totals.incomplete} tone={data.totals.incomplete ? "warn" : undefined} />
             <Kpi label="Leave days" value={data.totals.leave} decimals={data.totals.leave % 1 ? 1 : 0} />
@@ -209,7 +216,7 @@ export default function ReportsPage() {
             </div>
             {rows.length === 0 ? <Empty icon={<IconChart />} text={data.employees.length ? "No one matches that search" : "No active people yet"} /> : (
               <div className="table-wrap"><table className="report-table">
-                <thead><tr>{th("name", "Person")}{th("present", "Present", "num-col")}{th("incomplete", "Incomplete", "num-col")}{th("leave", "Leave", "num-col")}{th("absent", "Absent", "num-col")}{th("hours", "Hours", "num-col")}{th("avgMinutes", "Avg / day", "num-col")}{th("rate", "Attendance")}</tr></thead>
+                <thead><tr>{th("name", "Person")}{th("present", "Present", "num-col")}{th("incomplete", "Incomplete", "num-col")}{th("leave", "Leave", "num-col")}{th("absent", "Absent", "num-col")}{th("hours", "Hours", "num-col")}{th("shortMinutes", "Shortage", "num-col")}{th("lateDays", "Late", "num-col")}{th("earlyDays", "Early out", "num-col")}{th("avgMinutes", "Avg / day", "num-col")}{th("rate", "Attendance")}</tr></thead>
                 <tbody>{rows.map((e) => (
                   <tr key={e.id} className="clickable" tabIndex={0} onClick={() => setOpenId(e.id)} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setOpenId(e.id); } }}>
                     <td><div className="who"><Avatar name={e.name} /><div><b>{e.name}</b><small>{e.employeeId} · {e.department}</small></div></div></td>
@@ -218,6 +225,9 @@ export default function ReportsPage() {
                     <td className="num-col">{e.leave}</td>
                     <td className="num-col">{e.absent}</td>
                     <td className="num-col"><b>{e.hours.toFixed(1)}</b>{e.missedPunchOuts > 0 && <span className="flag" title={`${e.missedPunchOuts} missed punch-out${e.missedPunchOuts > 1 ? "s" : ""}`}>!</span>}</td>
+                    <td className="num-col">{e.shortMinutes ? <span className="late-note">{fmtMinutes(e.shortMinutes)}</span> : "—"}</td>
+                    <td className="num-col">{e.lateDays || "—"}</td>
+                    <td className="num-col">{e.earlyDays || "—"}</td>
                     <td className="num-col">{e.avgMinutes ? fmtMinutes(e.avgMinutes) : "—"}</td>
                     <td><span className="meter"><i style={{ width: `${e.rate}%` }} /></span><small>{e.rate}%</small></td>
                   </tr>))}</tbody>

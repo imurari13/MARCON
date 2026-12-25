@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./components/Toast";
 import Layout from "./components/Layout";
+import City from "./components/City";
 import LoginPage from "./pages/LoginPage";
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const AttendancePage = lazy(() => import("./pages/AttendancePage"));
@@ -44,6 +45,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
+      <City />
       <Routes>
         <Route path="/login" element={<Gate guest><LoginPage /></Gate>} />
         <Route path="/change-password" element={<Gate><ChangePasswordPage /></Gate>} />

@@ -2,11 +2,11 @@
 export type Theme = "midnight" | "daylight" | "calm";
 export type Density = "comfortable" | "compact";
 export type Festival = "christmas" | "diwali" | "standard";
-export interface Preferences { theme: Theme; density: Density; reduceMotion: boolean; focusMode: boolean; festival: Festival }
+export interface Preferences { theme: Theme; density: Density; reduceMotion: boolean; focusMode: boolean; festival: Festival; city: boolean }
 
 const KEY = "marcon.interface-preferences";
 const EVENT = "marcon:preferences";
-export const DEFAULT_PREFERENCES: Preferences = { theme: "daylight", density: "comfortable", reduceMotion: false, focusMode: false, festival: "standard" };
+export const DEFAULT_PREFERENCES: Preferences = { theme: "daylight", density: "comfortable", reduceMotion: false, focusMode: false, festival: "standard", city: true };
 
 export function readPreferences(): Preferences {
   try { return { ...DEFAULT_PREFERENCES, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; }

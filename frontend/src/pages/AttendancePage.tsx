@@ -7,6 +7,7 @@ import { useToast } from "../components/Toast";
 import { IconClock } from "../components/Icons";
 import { ColumnChart, type Bar } from "../components/Charts";
 import AnalogClock from "../components/AnalogClock";
+import { celebrate } from "../lib/city";
 import ActionBurst, { type BurstKind } from "../components/ActionBurst";
 import { useAuth } from "../context/AuthContext";
 import { dayLabel, fmtMinutes } from "../lib/format";
@@ -93,6 +94,7 @@ export default function AttendancePage() {
       const { record } = await apiRequest<{ record: Rec }>(path, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       await load();
       setShowCheckout(false); setCheckoutReason("");
+      if (kind === "in") celebrate();
       setBurst({ kind, caption: kind === "in" ? `Checked in at ${tm(record.checkIn)}` : `You worked ${dur(record)} today` });
     }
     catch (e) { toast((e as Error).message, "bad"); }

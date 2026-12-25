@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
 import { Skeleton } from "../components/ui";
-import DayScene, { townScale } from "../components/DayScene";
+import { townScale } from "../components/DayScene";
+import { useCity } from "../lib/city";
+import TimeDial from "../components/TimeDial";
 import StatCard from "../components/StatCard";
 import HappeningNow from "../components/HappeningNow";
 import ShiftNudge from "../components/ShiftNudge";
@@ -28,6 +30,7 @@ const when = (u: Upcoming) => u.daysAway === 1 ? "Tomorrow" : new Date(`${u.date
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { ready } = useCity();
   const [s, setS] = useState<Stats | null>(null);
   const [err, setErr] = useState("");
   const [shower, setShower] = useState(0); // bump to (re)start the confetti
@@ -50,32 +53,31 @@ export default function DashboardPage() {
   const mine = today.find((b) => b.isMe);
   const others = today.filter((b) => !b.isMe).map((b) => b.name);
 
-  const start = user?.workStartTime ?? "09:30", end = user?.workEndTime ?? "18:30";
 
-  // The town in the hero is a live chart: admins see one window per person, everyone else one per day this month.
+  // The tower in the city is a live chart: admins see one window per person, everyone else one per day this month.
   const month = s?.charts.find((c) => c.id === "my-month")?.slices ?? [];
   const daysSoFar = Math.round(month.reduce((n, x) => n + x.value, 0));
   const daysIn = month.find((x) => x.label === "Present")?.value ?? 0;
   const people = s?.org?.headcount ?? 0;
   const scale = townScale(s?.org ? people : daysSoFar);
-  const lit = s?.org ? s.org.presentToday : daysIn;
-  const town = s ? { total: scale.windows, lit: scale.litFor(lit) } : undefined;
 
   return (
     <>
       {shower > 0 && <Confetti key={shower} onDone={() => undefined} />}
-      <section className="hero" data-r>
-        <DayScene start={start} end={end} town={town} />
+      <section className="hero">
         <div className="hero-copy">
           <p className="hero-date">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
           <h1>{greet},<br />{user?.fullName.split(" ")[0] ?? ""}</h1>
           <ShiftNudge />
         </div>
-        {s && town && town.total > 0 && (
-          <p className="hero-key"><i />{s.org
-            ? <span><b>{s.org.presentToday} of {people}</b> people are in. {scale.per === 1 ? "Each lit window is one of them." : `Each window is about ${scale.per} people.`}</span>
-            : <span><b>{daysIn} of {daysSoFar}</b> days in this month. Each lit window is one of them.</span>}</p>
-        )}
+        <div className="hero-foot">
+          {s && scale.windows > 0 && (
+            <p className="hero-key"><i />{s.org
+              ? <span><b>{s.org.presentToday} of {people}</b> people are in. {scale.per === 1 ? `Each lit window${ready ? " in the tower" : ""} is one of them.` : `Each window${ready ? " in the tower" : ""} is about ${scale.per} people.`}</span>
+              : <span><b>{daysIn} of {daysSoFar}</b> days in this month. Each lit window{ready ? " in the tower" : ""} is one of them.</span>}</p>
+          )}
+          <TimeDial />
+        </div>
       </section>
       <HappeningNow compact />
       {err && <p className="form-error">{err}</p>}

@@ -4,31 +4,29 @@ import { useAuth } from "../context/AuthContext";
 import { useReveal } from "../hooks/useMotion";
 import { useUnread } from "../hooks/useUnread";
 import { ACCOUNT, locate, visibleNav } from "../lib/nav";
+import { setBadge } from "../lib/city";
 import { applyPreferences, onPreferencesChange, readPreferences, updatePreferences, type Festival } from "../lib/prefs";
 import { reduced } from "../lib/gsap";
 import { Avatar } from "./ui";
+import Dock from "./Dock";
+import { isIndoors } from "./City";
 import CommandPalette from "./CommandPalette";
 import Embers from "./Embers";
 import Snowfall from "./Snowfall";
-import { IconBell, IconCalendar, IconChevronDown, IconClock, IconGrid, IconHome, IconLogout, IconMoon, IconSearch, IconSun, IconX } from "./Icons";
+import { IconArrowLeft, IconBell, IconCalendar, IconClock, IconGrid, IconHome, IconLogout, IconMoon, IconSearch, IconSun, IconX } from "./Icons";
 
-const COLLAPSE_KEY = "marcon.nav-collapsed";
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const main = useRef<HTMLElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
   const unread = useUnread(Boolean(user));
   const [more, setMore] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
   const [theme, setTheme] = useState(() => readPreferences().theme);
   const [festival, setFestival] = useState<Festival>(() => readPreferences().festival);
-  const [collapsed, setCollapsed] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "[]"); } catch { return []; } });
 
-  useEffect(() => { setMore(false); setMenu(false); window.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => { setMore(false); window.scrollTo(0, 0); }, [pathname]);
   useEffect(() => {
     applyPreferences(readPreferences(), false);
     return onPreferencesChange(() => { const p = readPreferences(); setTheme(p.theme); setFestival(p.festival); });
@@ -42,26 +40,21 @@ export default function Layout() {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); }
       else if (e.key === "/" && !(e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable]"))) { e.preventDefault(); setPalette(true); }
-      else if (e.key === "Escape") { setMenu(false); setMore(false); }
+      else if (e.key === "Escape") setMore(false);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  useEffect(() => {
-    if (!menu) return;
-    const away = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
-  }, [menu]);
 
+  useEffect(() => setBadge("/updates", unread ? `${unread} new` : null), [unread]);
   useReveal(main, [pathname]);
 
   if (!user) return null;
   const groups = visibleNav(user.role);
   const here = locate(pathname);
+  const home = pathname === "/dashboard";
   const dark = theme !== "daylight";
   const toggleTheme = () => updatePreferences({ theme: dark ? "daylight" : "midnight" });
-  const toggleGroup = (id: string) => setCollapsed((c) => { const next = c.includes(id) ? c.filter((x) => x !== id) : [...c, id]; localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next)); return next; });
   const badge = (to: string) => to === "/updates" && unread > 0 ? <em className="count-badge" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</em> : null;
   const signOut = () => void logout();
   const title = user.designation || user.role.charAt(0) + user.role.slice(1).toLowerCase();
@@ -77,59 +70,11 @@ export default function Layout() {
       {festival === "christmas" && !reduced() && <Snowfall />}
       {festival === "diwali" && !reduced() && <Embers fixed intensity={0.4} />}
       <a className="skip-link" href="#main">Skip to content</a>
-      <div className="shell">
-        <aside aria-label="Sidebar">
-          <Link to="/dashboard" className="brand" aria-label="MarcOn home">
-            <img src="/marcamor-mark.png" width="28" height="28" alt="" />
-            <span><b>MarcOn</b><small>Marcamor workspace</small></span>
-          </Link>
-          <button className="search-trigger" onClick={() => setPalette(true)}>
-            <IconSearch /><span>Search</span><kbd>{isMac ? "⌘" : "Ctrl"} K</kbd>
-          </button>
-          <nav className="side-nav" aria-label="Main">
-            {groups.map((g) => {
-              const shut = g.label && collapsed.includes(g.id) && !g.items.some((i) => pathname.startsWith(i.to));
-              return (
-                <div className="nav-group" key={g.id}>
-                  {g.label && (
-                    <button className={`nav-label${shut ? " shut" : ""}`} onClick={() => toggleGroup(g.id)} aria-expanded={!shut}>
-                      {g.label}<IconChevronDown />
-                    </button>
-                  )}
-                  {!shut && g.items.map((i) => <NavLink key={i.to} to={i.to}>{i.icon}<span>{i.label}</span></NavLink>)}
-                </div>
-              );
-            })}
-          </nav>
-          <div className="side-foot" ref={menuRef}>
-            {menu && (
-              <div className="user-menu" role="menu">
-                <div className="um-head"><b>{user.fullName}</b><small>{user.email}</small></div>
-                {ACCOUNT.map((i) => <NavLink key={i.to} to={i.to} role="menuitem">{i.icon}<span>{i.label}</span>{badge(i.to)}</NavLink>)}
-                <button role="menuitem" onClick={toggleTheme}>{dark ? <IconSun /> : <IconMoon />}<span>{dark ? "Light theme" : "Dark theme"}</span></button>
-                <hr />
-                <button role="menuitem" className="danger" onClick={signOut}><IconLogout /><span>Sign out</span></button>
-              </div>
-            )}
-            <button className={`me${menu ? " open" : ""}`} onClick={() => setMenu((v) => !v)} aria-haspopup="menu" aria-expanded={menu}>
-              <Avatar name={user.fullName} />
-              <span className="me-text"><b>{user.fullName}</b><small>{title}</small></span>
-              <IconChevronDown />
-            </button>
-          </div>
-        </aside>
-
+      <div className={`shell${home ? " at-home" : ""}${isIndoors(pathname) ? " indoors" : ""}`}>
         <div className="workspace">
           <header className="appbar">
-            <nav className="crumbs" aria-label="Breadcrumb">
-              {here?.group && <><span>{here.group}</span><i>/</i></>}
-              <b>{here?.label ?? "MarcOn"}</b>
-            </nav>
-            <div className="appbar-r">
-              <button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search" title={`Search (${isMac ? "⌘" : "Ctrl"} K)`}><IconSearch /></button>
-              <button className="icon-btn" onClick={toggleTheme} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Light theme" : "Dark theme"}>{dark ? <IconSun /> : <IconMoon />}</button>
-              {bell}
-            </div>
+            <Link to="/dashboard" className="brand" aria-label="MarcOn home"><img src="/marcamor-mark.png" width="30" height="30" alt="" /><b>MarcOn</b></Link>
+            {!home && <Link to="/dashboard" className="fly-back"><IconArrowLeft />Back to the city</Link>}
           </header>
           <header className="topbar">
             <Link to="/dashboard" className="brand" aria-label="MarcOn home"><img src="/marcamor-mark.png" width="26" height="26" alt="" /><b>{here?.label ?? "MarcOn"}</b></Link>
@@ -138,10 +83,11 @@ export default function Layout() {
               {bell}
             </div>
           </header>
-          <main id="main" ref={main}><Suspense fallback={<div className="page-loading"><span /><span /><span /></div>}><Outlet /></Suspense></main>
+          <main id="main" ref={main}><Suspense fallback={<div className="page-loading"><div className={home ? "hero" : "pagehead"} /><span /><span /><span /></div>}><Outlet /></Suspense></main>
         </div>
       </div>
 
+      <Dock role={user.role} name={user.fullName} email={user.email} unread={unread} dark={dark} onTheme={toggleTheme} onSearch={() => setPalette(true)} onSignOut={signOut} />
       <nav className="tabbar" aria-label="Primary">
         <NavLink to="/dashboard" className="tab"><IconHome /><span>Home</span></NavLink>
         <NavLink to="/attendance" className="tab"><IconClock /><span>Attendance</span></NavLink>

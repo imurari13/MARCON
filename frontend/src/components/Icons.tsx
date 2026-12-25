@@ -48,6 +48,7 @@ export const IconList = mk(<><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5
 export const IconGrid = mk(<><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>);
 export const IconArrowRight = mk(<path d="M5 12h14M13 6l6 6-6 6" />);
 export const IconArrowUpRight = mk(<path d="M7 17L17 7M8 7h9v9" />);
+export const IconArrowLeft = mk(<path d="M19 12H5M11 6l-6 6 6 6" />);
 export const IconCornerDownLeft = mk(<><path d="M20 5v7a3 3 0 01-3 3H5" /><path d="M9 11l-4 4 4 4" /></>);
 export const IconChevronDown = mk(<path d="M6 9l6 6 6-6" />);
 export const IconWrench = mk(<path d="M14.7 6.3a4 4 0 00-5.4 5.2L3.5 17.3a1.8 1.8 0 002.6 2.6l5.8-5.8a4 4 0 005.2-5.4l-2.6 2.6-2.4-.4-.4-2.4z" />);

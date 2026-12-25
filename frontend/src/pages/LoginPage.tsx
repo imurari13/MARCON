@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { gsap } from "gsap";
 import { useAuth } from "../context/AuthContext";
 import { reduced } from "../lib/gsap";
-import DayScene from "../components/DayScene";
 import PasswordInput from "../components/PasswordInput";
 
 export default function LoginPage() {
@@ -39,10 +38,9 @@ export default function LoginPage() {
   async function submitMfa(e: FormEvent) { e.preventDefault(); setError(""); setBusy(true); try { await verifyMfa(code); } catch (err) { setError(err instanceof Error ? err.message : "Unable to verify code"); } finally { setBusy(false); } }
   return (
     <main className="login" ref={root}>
-      <DayScene start="09:00" end="18:00" town={{ total: 96, lit: 58 }} />
       <section className="login-copy">
         <img src="/marcamor-logo.png" width="197" height="46" alt="Marcamor" />
-        <h1>Your whole workday, in one place.</h1>
+        <h1>Work is a place. Come on in.</h1>
         <p>Attendance, leave, payroll and your team, together in MarcOn.</p>
       </section>
       <section className="login-form">

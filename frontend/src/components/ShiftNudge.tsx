@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { celebrate } from "../lib/city";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "./Toast";
@@ -46,7 +47,7 @@ export default function ShiftNudge() {
 
   async function act(path: string, ok: string) {
     setBusy(true);
-    try { await apiRequest(path, { method: "POST" }); toast(ok); load(); }
+    try { await apiRequest(path, { method: "POST" }); toast(ok); if (path.endsWith("check-in")) celebrate(); load(); }
     catch (error) { toast((error as Error).message, "bad"); }
     finally { setBusy(false); }
   }

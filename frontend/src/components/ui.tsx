@@ -1,12 +1,10 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { gsap } from "gsap";
 import { Observer } from "gsap/Observer";
-import DayScene from "./DayScene";
 
 export function PageHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="pagehead" data-r>
-      <DayScene variant="band" />
       <div className="pagehead-copy"><h1><span className="h1-in">{title}</span></h1>{sub && <p>{sub}</p>}</div>
       {action && <div className="pagehead-action">{action}</div>}
     </div>

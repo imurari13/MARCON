@@ -29,6 +29,9 @@ import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { workFromHomeRouter } from "./modules/work-from-home/work-from-home.routes.js";
 import type { MongoClient } from "mongodb";
 import { tenants } from "./tenancy/context.js";
+import { aiRouter } from "./modules/ai/ai.routes.js";
+import { projectRouter } from "./modules/projects/project.routes.js";
+import { meetingsRouter } from "./modules/meetings/meetings.routes.js";
 
 export function createApp(mongoClient: MongoClient) {
   const app = express();
@@ -82,8 +85,7 @@ export function createApp(mongoClient: MongoClient) {
     console.error("MongoDB session store error:", error);
   });
 
-  app.use(
-    session({
+  const sessionMiddleware = session({
       name: "agibble.sid",
       store: sessionStore,
       secret: env.SESSION_SECRET,
@@ -97,8 +99,9 @@ export function createApp(mongoClient: MongoClient) {
         maxAge: env.SESSION_MAX_AGE_HOURS * 3600000,
         path: "/",
       },
-    })
-  );
+    });
+  app.use(sessionMiddleware);
+  app.locals.sessionMiddleware = sessionMiddleware;
 
   app.use((req, _res, next) =>
     tenants.run(
@@ -131,6 +134,9 @@ export function createApp(mongoClient: MongoClient) {
   app.use("/api/performance", performanceRouter);
   app.use("/api/reports", reportsRouter);
   app.use("/api/holidays", holidayRouter);
+  app.use("/api/ai", aiRouter);
+  app.use("/api/projects", projectRouter);
+  app.use("/api/meetings", meetingsRouter);
 
   app.use(notFound);
   app.use(errorHandler);

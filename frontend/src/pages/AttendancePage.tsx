@@ -52,9 +52,8 @@ function ShiftRing({ start, end, checkIn, now }: { start: string; end: string; c
   return (
     <div className="shift-ring" aria-label={checkedInAt ? `${Math.round(p * 100)}% of assigned shift elapsed since check-in` : "Work progress starts when you check in"}>
       <svg viewBox="0 0 200 200">
-        <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e8392b" /><stop offset="1" stopColor="#ff9a5c" /></linearGradient></defs>
-        <circle cx="100" cy="100" r="86" fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="8" />
-        <circle ref={arc} cx="100" cy="100" r="86" fill="none" stroke="url(#rg)" strokeWidth="8" strokeLinecap="round" transform="rotate(-90 100 100)" />
+        <circle cx="100" cy="100" r="86" fill="none" className="ring-track" strokeWidth="14" />
+        <circle ref={arc} cx="100" cy="100" r="86" fill="none" className="ring-fill" strokeWidth="14" strokeLinecap="round" transform="rotate(-90 100 100)" />
       </svg>
       <div><b>{Math.round(p * 100)}%</b><small>{checkedInAt ? "since check-in" : "check in to start"}</small></div>
     </div>
@@ -121,7 +120,7 @@ export default function AttendancePage() {
     form.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "center" });
   }
   const monthBars: Bar[] = (month?.days ?? []).filter((d) => d.status !== "na").map((d) => ({
-    key: d.date,
+    key: String(Number(d.date.slice(8))),
     label: dayLabel(d.date),
     value: Math.round((d.minutes / 60) * 10) / 10,
     faded: !["present", "incomplete"].includes(d.status),

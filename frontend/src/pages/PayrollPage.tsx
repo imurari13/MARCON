@@ -3,6 +3,7 @@ import { apiRequest, downloadFile } from "../services/api";
 import { Card, Empty, PageHead, Pill, Skeleton } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
+import { Link } from "react-router-dom";
 
 type Run = { _id: string; month: string; status: "DRAFT" | "FINALIZED"; items: unknown[] };
 type Payslip = { month: string; status: "FINALIZED"; gross: number; deductions: number; net: number; absentDays: number; lateMarks: number };
@@ -74,6 +75,7 @@ export default function PayrollPage() {
         <label>Month<input required type="month" value={month} onChange={event => setMonth(event.target.value)} /></label>
         <button className="btn primary">Create draft</button>
       </form></Card>
+      <Card><h3>Payslip Studio</h3><p className="mute">Create a branded, editable payslip for review or a one-off correction. Official employee documents should be issued from a finalized payroll run.</p><Link to="/payslip-studio" className="btn">Open Payslip Studio</Link></Card>
       <Card><h3>Payroll runs</h3>{!runs ? <Skeleton /> : !runs.length ? <Empty icon={<span>—</span>} text="No payroll runs" /> :
         <div className="table-wrap"><table><thead><tr><th>Month</th><th>Employees</th><th>Status</th><th /></tr></thead><tbody>
           {runs.map(run => <tr key={run._id}><td>{run.month}</td><td>{run.items.length}</td><td><Pill s={run.status} /></td>

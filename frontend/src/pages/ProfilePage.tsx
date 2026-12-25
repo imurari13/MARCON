@@ -1,80 +1,59 @@
-import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { Card, PageHead } from "../components/ui";
+import DayScene from "../components/DayScene";
+import { cap } from "../lib/format";
 
 const initials = (name: string) => name.split(" ").filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-const label = (value: string | null | undefined, fallback = "Not added") => value || fallback;
 
 export default function ProfilePage() {
   const { user } = useAuth();
-  const joined = useMemo(() => user?.employeeCode ? `ID · ${user.employeeCode}` : "MARCON TEAM", [user]);
   if (!user) return null;
-
-  const department = user.departmentId ? `Team ${user.departmentId.slice(-6).toUpperCase()}` : "Marcamor team";
-  const skills = [department, user.designation || "People first", "Collaboration", "Growth mindset"];
+  const role = user.role === "CEO" || user.role === "HR" ? user.role : cap(user.role);
   const start = user.workStartTime?.slice(0, 5) || "09:00";
   const end = user.workEndTime?.slice(0, 5) || "18:00";
+  const born = user.dateOfBirth ? new Date(`${user.dateOfBirth}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long" }) : "Not added";
+  const rows: [string, string][] = [
+    ["Employee code", user.employeeCode],
+    ["Access role", role],
+    ["Job title", user.designation || "Not added"],
+    ["Birthday", born],
+    ["Reports to", user.managerId ? "Manager assigned" : "No manager assigned"],
+    ["WhatsApp number", user.phone || "Not added"],
+  ];
 
   return (
-    <div className="profile-page">
-      <section className="profile-hero" data-r>
-        <div className="profile-topline"><span>MARCON / PEOPLE FILE</span><span className="profile-available"><i /> ACTIVE TODAY</span></div>
-        <p className="profile-ghost" aria-hidden="true">PROFILE</p>
-        <div className="profile-hero-content">
-          <div className="profile-intro">
-            <p className="profile-kicker">Hello, I’m</p>
-            <h1>{user.fullName}</h1>
-            <p className="profile-role">{label(user.designation, user.role)} <em>at</em> Marcamor</p>
-            <p className="profile-copy">A considered snapshot of the person behind the work—focused, connected, and moving the team forward.</p>
+    <>
+      <PageHead title="My profile" sub="Your work identity, as your team sees it" />
+      <div className="profile">
+        <section className="badge" data-r aria-label="Employee badge">
+          <span className="badge-strap" aria-hidden="true" />
+          <div className="badge-card">
+            <span className="badge-slot" aria-hidden="true" />
+            <div className="badge-art">
+              <DayScene variant="band" />
+              <span className="badge-face">{initials(user.fullName)}</span>
+            </div>
+            <h2>{user.fullName}</h2>
+            <p>{user.designation || role}</p>
+            <div className="badge-foot"><img src="/marcamor-mark.png" width="30" height="25" alt="Marcamor" /><b>{user.employeeCode}</b></div>
           </div>
-          <div className="profile-portrait" aria-label={`${user.fullName}'s monogram`}>
-            <div className="profile-portrait-ring" />
-            <span>{initials(user.fullName)}</span>
-            <small>{joined}</small>
-          </div>
-          <dl className="profile-stats">
-            <div><dt>ROLE</dt><dd>{user.role}</dd></div>
-            <div><dt>DEPARTMENT</dt><dd>{department}</dd></div>
-            <div><dt>WORKING HOURS</dt><dd>{start} — {end}</dd></div>
-          </dl>
+        </section>
+        <div>
+          <Card>
+            <h3>Details</h3>
+            <dl className="facts">
+              <div><dt>Work email</dt><dd><a href={`mailto:${user.email}`}>{user.email}</a></dd></div>
+              {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          </Card>
+          <Card>
+            <div className="card-row"><h3>Working hours</h3><b className="hours">{start} – {end}</b></div>
+            <p className="mute">Your attendance is recorded against this shift. HR can change it for you.</p>
+            <div className="row profile-links"><Link to="/attendance" className="btn">Open attendance</Link><Link to="/preferences" className="btn">Preferences</Link><Link to="/security" className="btn">Account security</Link></div>
+          </Card>
         </div>
-        <div className="profile-rule" />
-      </section>
-
-      <div className="profile-grid">
-        <section className="profile-panel profile-about" data-r>
-          <p className="profile-index">01 / ABOUT</p>
-          <h2>Built to make a mark.</h2>
-          <p>Every role carries a point of view. This profile keeps the essential details in one clear place, so your team can get to know the person behind the title.</p>
-          <div className="profile-tags" aria-label="Professional strengths">
-            {skills.map((skill) => <span key={skill}>{skill}</span>)}
-          </div>
-        </section>
-
-        <section className="profile-panel profile-details" data-r>
-          <p className="profile-index">02 / DETAILS</p>
-          <div className="profile-detail-row"><span>WORK EMAIL</span><a href={`mailto:${user.email}`}>{user.email}</a></div>
-          <div className="profile-detail-row"><span>EMPLOYEE CODE</span><b>{user.employeeCode}</b></div>
-          <div className="profile-detail-row"><span>DATE OF BIRTH</span><b>{user.dateOfBirth ? new Date(`${user.dateOfBirth}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "long" }) : "Not added"}</b></div>
-          <div className="profile-detail-row"><span>REPORTS TO</span><b>{user.managerId ? "Manager assigned" : "Independent contributor"}</b></div>
-        </section>
-
-        <section className="profile-panel profile-path" data-r>
-          <p className="profile-index">03 / YOUR WORKDAY</p>
-          <div className="profile-timeline">
-            <div><i>01</i><span>START</span><b>{start}</b></div>
-            <div><i>02</i><span>MAKE AN IMPACT</span><b>Focused work</b></div>
-            <div><i>03</i><span>WRAP UP</span><b>{end}</b></div>
-          </div>
-        </section>
-
-        <aside className="profile-cta" data-r>
-          <span className="profile-quote">“</span>
-          <p>Good work is the result of people feeling seen, trusted, and ready to contribute.</p>
-          <small>YOUR MARCON PROFILE</small>
-          <Link to="/security" className="profile-security-link">ACCOUNT SECURITY <b>→</b></Link>
-        </aside>
       </div>
-    </div>
+    </>
   );
 }

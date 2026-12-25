@@ -1,3 +1,5 @@
+/** Privilege roles. Creative/team titles (e.g. Designer or Brand Manager) belong
+ * in `designation`, so they never accidentally grant administrative access. */
 export type UserRole = "CEO" | "HR" | "MANAGER" | "EMPLOYEE";
 export interface CurrentUser {
   id: string;
@@ -12,4 +14,7 @@ export interface CurrentUser {
   dateOfBirth: string | null;
   managerId: string | null;
   passwordChangeRequired: boolean;
+  emailReminders: boolean;
+  phone: string | null;
+  whatsappReminders: boolean;
 }

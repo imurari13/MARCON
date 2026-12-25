@@ -1,6 +1,5 @@
 import { lazy, type ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import Cursor from "./components/Cursor";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./components/Toast";
 import Layout from "./components/Layout";
@@ -24,6 +23,14 @@ const PerformancePage = lazy(() => import("./pages/PerformancePage"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 const WorkFromHomePage = lazy(() => import("./pages/WorkFromHomePage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const MarcOnAIPage = lazy(() => import("./pages/MarcOnAIPage"));
+const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
+const MessagesPage = lazy(() => import("./pages/MessagesPage"));
+const PreferencesPage = lazy(() => import("./pages/PreferencesPage"));
+const PayslipStudioPage = lazy(() => import("./pages/PayslipStudioPage"));
+const MeetingsPage = lazy(() => import("./pages/MeetingsPage"));
+const MeetingRoomPage = lazy(() => import("./pages/MeetingRoomPage"));
+const AnnouncementsPage = lazy(() => import("./pages/AnnouncementsPage"));
 
 function Gate({ children, guest = false }: { children: ReactElement; guest?: boolean }) {
   const { user, loading } = useAuth();
@@ -36,7 +43,6 @@ function Gate({ children, guest = false }: { children: ReactElement; guest?: boo
 export default function App() {
   return (
     <AuthProvider>
-      <Cursor />
       <ToastProvider>
       <Routes>
         <Route path="/login" element={<Gate guest><LoginPage /></Gate>} />
@@ -60,6 +66,14 @@ export default function App() {
           <Route path="/performance" element={<PerformancePage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/ai" element={<MarcOnAIPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/messages" element={<MessagesPage />} />
+          <Route path="/preferences" element={<PreferencesPage />} />
+          <Route path="/payslip-studio" element={<PayslipStudioPage />} />
+          <Route path="/meetings" element={<MeetingsPage />} />
+          <Route path="/meetings/:id" element={<MeetingRoomPage />} />
+          <Route path="/announcements" element={<AnnouncementsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

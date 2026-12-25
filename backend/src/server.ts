@@ -2,6 +2,8 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connectDB, mongoose } from "./db/index.js";
+import { attachSignaling } from "./utils/signaling.js";
+import { startReminderScheduler, stopReminderScheduler } from "./utils/reminder-runner.js";
 
 async function startServer(): Promise<void> {
   try {
@@ -13,7 +15,10 @@ async function startServer(): Promise<void> {
       console.log(
         `MarcOn API listening on port ${env.PORT}`
       );
+      startReminderScheduler();
     });
+
+    attachSignaling(server, app.locals.sessionMiddleware);
 
     server.once("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "EADDRINUSE") {
@@ -35,6 +40,7 @@ async function startServer(): Promise<void> {
       isShuttingDown = true;
 
       console.log(`${signal} received; shutting down`);
+      stopReminderScheduler();
 
       const forceExitTimer = setTimeout(() => {
         console.error("Forced shutdown after timeout");

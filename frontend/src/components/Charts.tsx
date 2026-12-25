@@ -6,18 +6,11 @@ import { Card } from "./ui";
 export type Tone = "ok" | "warn" | "bad" | "accent" | "info" | "mute";
 export interface Slice { label: string; value: number; tone?: Tone }
 
-const TONES: Record<Tone, string> = { ok: "#4ade80", warn: "#fbbf24", bad: "#ff6b6b", accent: "#f0392b", info: "#60a5fa", mute: "#8b7f7d" };
-const FALLBACK = ["#f0392b", "#ff9a5c", "#fbbf24", "#4ade80", "#60a5fa", "#a78bfa"];
-const TAU = Math.PI * 2, R = 90, C = 100;
+const TONES: Record<Tone, string> = { ok: "var(--c-ok)", warn: "var(--c-warn)", bad: "var(--c-bad)", accent: "var(--c-accent)", info: "var(--c-info)", mute: "var(--c-mute)" };
+const FALLBACK = [TONES.accent, TONES.warn, TONES.info, TONES.ok, TONES.bad, TONES.mute];
+const R = 74, LEN = Math.PI * 2 * R;
 
-const pt = (a: number) => [C + R * Math.sin(a), C - R * Math.cos(a)] as const;
-function wedge(a0: number, a1: number): string {
-  if (a1 - a0 >= TAU - 1e-4) return `M${C - R} ${C}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z`;
-  const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
-  return `M${C} ${C}L${x0} ${y0}A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1}Z`;
-}
-
-/** Animated SVG pie chart: it sweeps open clockwise, slices lift on hover, legend shows value + share. */
+/** Donut with the total in the middle. It sweeps open once; hovering a slice or its row shows that value in the centre. */
 export function PieChart({ slices, label }: { slices: Slice[]; label: string }) {
   const data = slices.map((s, i) => ({ ...s, color: s.tone ? TONES[s.tone] : FALLBACK[i % FALLBACK.length]! })).filter((s) => s.value > 0);
   const total = data.reduce((n, s) => n + s.value, 0);
@@ -29,27 +22,27 @@ export function PieChart({ slices, label }: { slices: Slice[]; label: string }) 
     if (reduced()) { setP(1); return; }
     const o = { v: 0 };
     setP(0);
-    const t = gsap.to(o, { v: 1, duration: 1.5, ease: "power3.out", onUpdate: () => setP(o.v) });
+    const t = gsap.to(o, { v: 1, duration: 1.1, ease: "power3.out", onUpdate: () => setP(o.v) });
     return () => { t.kill(); };
   }, [key]);
 
   let acc = 0;
-  const wedges = data.map((s, i) => {
-    const a0 = (acc / total) * TAU; acc += s.value; const a1 = (acc / total) * TAU;
-    const end = Math.min(a1, p * TAU);
-    const mid = (a0 + a1) / 2, lift = hot === i ? 7 : 0;
-    return end > a0 + 1e-4 ? (
-      <path key={s.label} d={wedge(a0, end)} fill={s.color} stroke="#0d0c0d" strokeWidth={data.length > 1 ? 1.5 : 0}
-        style={{ transform: `translate(${Math.sin(mid) * lift}px, ${-Math.cos(mid) * lift}px)`, transition: "transform .25s", cursor: "pointer", filter: hot === i ? `drop-shadow(0 0 8px ${s.color})` : undefined }}
-        onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(null)} />
-    ) : null;
+  const gap = data.length > 1 ? 3 : 0;
+  const arcs = data.map((s, i) => {
+    const from = (acc / total) * LEN; acc += s.value;
+    const len = Math.max(0.5, (s.value / total) * LEN * p - gap);
+    return <circle key={s.label} cx="100" cy="100" r={R} fill="none" stroke={s.color} strokeWidth={hot === i ? 34 : 26} strokeDasharray={`${len} ${LEN - len}`} strokeDashoffset={-from * p} transform="rotate(-90 100 100)"
+      onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(null)} />;
   });
   const summary = total ? `${label}: ${data.map((s) => `${s.label} ${s.value}`).join(", ")}` : `${label}: no data yet`;
+  const focus = hot === null ? null : data[hot];
 
   return (
     <div className="pie">
       <svg viewBox="0 0 200 200" role="img" aria-label={summary}>
-        {total === 0 ? <circle cx={C} cy={C} r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="2" strokeDasharray="4 6" /> : wedges}
+        {total === 0 ? <circle cx="100" cy="100" r={R} fill="none" className="pie-none" strokeWidth="26" /> : arcs}
+        <text x="100" y="94" className="pie-total">{focus ? focus.value : total}</text>
+        <text x="100" y="128" className="pie-word">{focus ? focus.label : "total"}</text>
       </svg>
       {total === 0 ? <p className="mute pie-empty">No data yet</p> : (
         <ul className="pie-legend">
@@ -84,11 +77,10 @@ function useGrow(root: React.RefObject<HTMLElement | null>, selector: string, fr
   }, [sig]);
 }
 
-/** Vertical columns, one per item (e.g. one per day). Bars grow from the baseline; the tallest glows; hover shows a tip. */
+/** Vertical columns, one per item (e.g. one per day). Bars grow from the baseline; hover shows a tip. */
 export function ColumnChart({ bars, max, label, height = 190, onPick }: { bars: Bar[]; max?: number; label: string; height?: number; onPick?: (b: Bar) => void }) {
   const root = useRef<HTMLDivElement>(null);
   const top = max ?? Math.max(1, ...bars.map((b) => b.value));
-  const peak = bars.reduce((best, b, i) => (b.value > (bars[best]?.value ?? 0) ? i : best), 0);
   useGrow(root, ".col-bar", { scaleY: 0, transformOrigin: "50% 100%" }, bars.map((b) => `${b.key}:${b.value}`).join("|"));
   const every = bars.length > 20 ? 2 : 1;
   return (
@@ -96,7 +88,7 @@ export function ColumnChart({ bars, max, label, height = 190, onPick }: { bars: 
       {bars.map((b, i) => (
         <div key={b.key} className={`col${b.faded ? " faded" : ""}${onPick && !b.faded ? " pick" : ""}`} onClick={onPick && !b.faded ? () => onPick(b) : undefined}>
           <span className="tip">{b.label} · {b.hint ?? b.value}</span>
-          <div className="col-track"><i className={`col-bar${i === peak && b.value > 0 ? " peak" : ""}`} style={{ height: `${Math.max(b.value > 0 ? 4 : 2, (b.value / top) * 100)}%`, background: b.value > 0 ? `linear-gradient(180deg, ${toneColor(b.tone)}, color-mix(in srgb, ${toneColor(b.tone)} 35%, transparent))` : "rgba(255,255,255,.08)" }} /></div>
+          <div className="col-track"><i className="col-bar" style={{ height: `${Math.max(b.value > 0 ? 4 : 2, (b.value / top) * 100)}%`, background: b.value > 0 ? toneColor(b.tone) : "var(--line)" }} /></div>
           <small>{i % every === 0 ? b.key : ""}</small>
         </div>
       ))}
@@ -115,7 +107,7 @@ export function RankChart({ rows, max, label, onPick }: { rows: Bar[]; max?: num
       {rows.map((r) => (
         <button type="button" key={r.key} className="rank-row" onClick={() => onPick?.(r)} disabled={!onPick}>
           <span className="rank-name">{r.label}</span>
-          <span className="rank-track"><i className="rank-fill" style={{ width: `${Math.max(r.value > 0 ? 2 : 0, (r.value / top) * 100)}%`, background: `linear-gradient(90deg, color-mix(in srgb, ${toneColor(r.tone)} 45%, transparent), ${toneColor(r.tone)})` }} /></span>
+          <span className="rank-track"><i className="rank-fill" style={{ width: `${Math.max(r.value > 0 ? 2 : 0, (r.value / top) * 100)}%`, background: toneColor(r.tone) }} /></span>
           <b>{r.hint ?? r.value}</b>
         </button>
       ))}

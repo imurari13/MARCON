@@ -10,7 +10,7 @@ export default function ActionBurst({ kind, caption, onDone }: { kind: BurstKind
   const root = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
-  const color = kind === "in" ? "#4ade80" : "#ff9a5c";
+  const color = kind === "in" ? "var(--c-ok)" : "var(--c-warn)";
 
   useEffect(() => {
     const el = root.current;
@@ -23,7 +23,7 @@ export default function ActionBurst({ kind, caption, onDone }: { kind: BurstKind
         .fromTo(".bu-ring", { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.7, ease: "power2.inOut" }, 0.15)
         .fromTo(".bu-fill", { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.5, ease: "back.out(2.2)" }, 0.55)
         .fromTo(".bu-icon", { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.5, ease: "power2.out" }, 0.7)
-        .fromTo(".bu-dot", { x: 0, y: 0, scale: 0, opacity: 1 }, { x: (i) => Math.sin((i / DOTS) * Math.PI * 2) * (i % 2 ? 92 : 68), y: (i) => -Math.cos((i / DOTS) * Math.PI * 2) * (i % 2 ? 92 : 68), scale: 1, duration: 0.5, ease: "expo.out", stagger: 0 }, 0.75)
+        .fromTo(".bu-dot", { x: 0, y: 0, scale: 0, opacity: 1 }, { x: (i) => Math.sin((i / DOTS) * Math.PI * 2) * (i % 2 ? 56 : 50), y: (i) => -Math.cos((i / DOTS) * Math.PI * 2) * (i % 2 ? 56 : 50), scale: 1, duration: 0.5, ease: "expo.out", stagger: 0 }, 0.75)
         .to(".bu-dot", { opacity: 0, scale: 0.2, duration: 0.6, ease: "power2.in" }, 1.1)
         .fromTo(".bu-text > *", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "expo.out", stagger: 0.1 }, 0.85)
         .to(el, { opacity: 0, duration: 0.4, ease: "power2.in" }, 2.5);
@@ -39,7 +39,7 @@ export default function ActionBurst({ kind, caption, onDone }: { kind: BurstKind
         <svg viewBox="-60 -60 120 120" aria-hidden="true">
           <circle className="bu-fill" r="38" fill={color} fillOpacity=".16" />
           <circle className="bu-ring" r="38" fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" transform="rotate(-90)" />
-          {Array.from({ length: DOTS }, (_, i) => <circle key={i} className="bu-dot" r={i % 2 ? 2.6 : 3.6} fill={i % 3 === 0 ? "#fff" : color} />)}
+          {Array.from({ length: DOTS }, (_, i) => <circle key={i} className="bu-dot" r={i % 2 ? 2.6 : 3.6} fill={color} />)}
           {kind === "in"
             ? <path className="bu-icon" d="M-15 1 L-4 12 L16 -11" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
             : <path className="bu-icon" d="M-6 -16 H-16 V16 H-6 M-4 0 H18 M9 -9 L18 0 L9 9" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />}

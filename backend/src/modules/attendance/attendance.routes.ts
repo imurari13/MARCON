@@ -6,15 +6,16 @@ import Holiday from "../../models/Holiday.js";
 import LeaveRequest from "../../models/LeaveRequest.js";
 import Notification from "../../models/Notification.js";
 import User from "../../models/User.js";
+import { env } from "../../config/env.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { audit } from "../../utils/audit.js";
 import { buildMonth, firstOpenPunch, type AttRec, type LeaveSpan } from "../../utils/attendance-calc.js";
-import { dateISOOf, isMonthKey, isObjectId, isRealDate, isSaturday, isSaturdayCheckInTime, isSaturdayCheckOutTime, isSunday, monthBounds, shiftDurationMinutes, timeOf, todayISO } from "../../utils/date.js";
+import { dateISOOf, isCompanyWeeklyHoliday, isMonthKey, isObjectId, isRealDate, isSaturday, isSaturdayCheckInTime, isSaturdayCheckOutTime, isSunday, monthBounds, shiftDurationMinutes, timeOf, todayISO } from "../../utils/date.js";
 
 export const attendanceRouter = Router();
 attendanceRouter.use(requireAuth);
-const LATE_GRACE_MINUTES = 10;
+const LATE_GRACE_MINUTES = env.LATE_GRACE_MINUTES;
 const minutesOf = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number);
   return (hours ?? 0) * 60 + (minutes ?? 0);
@@ -43,13 +44,14 @@ attendanceRouter.get("/today", async (_req, res, next) => {
     const now = new Date();
     const saturday = isSaturday(today);
     const sunday = isSunday(today);
-    const [record, blockedBy] = await Promise.all([Attendance.findOne({ userId, date: today }).lean(), unresolvedPunch(userId)]);
+    const [record, blockedBy, holiday] = await Promise.all([Attendance.findOne({ userId, date: today }).lean(), unresolvedPunch(userId), Holiday.findOne({ date: today }).select("name").lean()]);
     res.json({
       record,
       blockedBy,
       dayPolicy: {
         isSunday: sunday,
         isSaturday: saturday,
+        holiday: holiday?.name ?? (isCompanyWeeklyHoliday(today) ? "Company weekly off" : null),
         canCheckIn: !sunday && (!saturday || isSaturdayCheckInTime(now)),
         canCheckOut: !sunday && (!saturday || isSaturdayCheckOutTime(now)),
       },

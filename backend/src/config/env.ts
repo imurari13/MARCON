@@ -41,6 +41,39 @@ const schema = z
     INITIAL_ADMIN_EMAIL: z.string().email().optional(),
 
     INITIAL_ADMIN_PASSWORD: z.string().min(12).optional(),
+
+    AI_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+    AI_PROVIDER: z.enum(["ollama"]).default("ollama"),
+    OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
+    OLLAMA_MODEL: z.string().min(1).default("llama3.2:3b"),
+    OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("nomic-embed-text"),
+    AI_REQUESTS_PER_15_MINUTES: z.coerce.number().int().positive().max(100).default(15),
+    RESEND_API_KEY: z.preprocess(
+      (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+      z.string().min(1).optional(),
+    ),
+    EMAIL_FROM: z.string().min(3).default("MarcOn <onboarding@resend.dev>"),
+    // Optional SMTP (Gmail / Google Workspace / any provider). Takes priority over Resend when SMTP_HOST is set.
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().positive().default(587),
+    SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
+    // Attendance reminders (email + in-app).
+    REMINDERS_ENABLED: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+    REMINDER_LEAD_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+    LATE_GRACE_MINUTES: z.coerce.number().int().min(0).max(60).default(10),
+    MANAGER_ALERT_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
+    // WhatsApp Business Cloud API (Meta). Needs an approved template with two body variables: {{1}} title, {{2}} message.
+    WHATSAPP_TOKEN: z.string().min(1).optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
+    WHATSAPP_TEMPLATE: z.string().min(1).default("marcon_update"),
+    WHATSAPP_TEMPLATE_LANG: z.string().min(2).default("en"),
+    DEFAULT_COUNTRY_CODE: z.string().regex(/^\d{1,3}$/).default("91"),
+    // Video rooms: JSON array of RTCIceServer objects. Add a TURN server for people behind strict firewalls.
+    ICE_SERVERS: z.string().optional(),
+    // Lets an external pinger (cron-job.org, Render cron, GitHub Actions) run reminders on hosts that sleep.
+    CRON_SECRET: z.string().min(16).optional(),
   })
   .superRefine((value, context) => {
     if (

@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { audit } from "../../utils/audit.js";
 import { createSecret, verifyTotp } from "../../utils/totp.js";
+import { normalizePhone } from "../../utils/whatsapp.js";
 import { setOrganization } from "../../tenancy/context.js";
 
 export const authRouter = Router();
@@ -95,6 +96,9 @@ authRouter.post("/login", async (req, res, next) => {
         dateOfBirth: user.dateOfBirth ?? null,
         managerId: user.managerId?.toString() ?? null,
         passwordChangeRequired: user.passwordChangeRequired,
+        emailReminders: user.emailReminders !== false,
+        phone: user.phone ?? null,
+        whatsappReminders: user.whatsappReminders !== false,
       },
     });
   } catch (error) {
@@ -128,6 +132,9 @@ authRouter.post("/mfa/verify-login", async (req, res, next) => {
         designation: user.designation ?? null, workStartTime: user.workStartTime,
         workEndTime: user.workEndTime, dateOfBirth: user.dateOfBirth ?? null,
         passwordChangeRequired: user.passwordChangeRequired,
+        emailReminders: user.emailReminders !== false,
+        phone: user.phone ?? null,
+        whatsappReminders: user.whatsappReminders !== false,
       },
     });
   } catch (error) { next(error); }
@@ -169,7 +176,7 @@ authRouter.get("/me", async (req, res, next) => {
     }
 
     const user = await User.findById(userId).select(
-      "employeeId name email role department managerId designation workStartTime workEndTime dateOfBirth isActive passwordChangeRequired"
+      "employeeId name email role department managerId designation workStartTime workEndTime dateOfBirth isActive passwordChangeRequired emailReminders phone whatsappReminders"
     );
 
     if (!user || !user.isActive) {
@@ -195,6 +202,9 @@ authRouter.get("/me", async (req, res, next) => {
         dateOfBirth: user.dateOfBirth ?? null,
         managerId: user.managerId?.toString() ?? null,
         passwordChangeRequired: user.passwordChangeRequired,
+        emailReminders: user.emailReminders !== false,
+        phone: user.phone ?? null,
+        whatsappReminders: user.whatsappReminders !== false,
       },
     });
   } catch (error) {
@@ -213,6 +223,23 @@ authRouter.post("/change-password", requireAuth, async (req, res, next) => {
     user.password = await bcrypt.hash(parsed.data.newPassword, 12); user.passwordChangeRequired = false; await user.save();
     void audit(req, "PASSWORD_CHANGED", "User", user.id);
     res.status(204).end();
+  } catch (error) { next(error); }
+});
+
+authRouter.patch("/me/preferences", requireAuth, async (req, res, next) => {
+  try {
+    const parsed = z.object({ emailReminders: z.boolean().optional(), whatsappReminders: z.boolean().optional(), phone: z.string().trim().max(32).nullable().optional() }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Invalid preferences" }); return; }
+    const set: Record<string, unknown> = {};
+    if (parsed.data.emailReminders !== undefined) set.emailReminders = parsed.data.emailReminders;
+    if (parsed.data.whatsappReminders !== undefined) set.whatsappReminders = parsed.data.whatsappReminders;
+    if (parsed.data.phone !== undefined) {
+      const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : null;
+      if (parsed.data.phone && !phone) { res.status(400).json({ error: "Enter a valid WhatsApp number, for example +91 98765 43210" }); return; }
+      set.phone = phone;
+    }
+    const user = await User.findByIdAndUpdate(res.locals.user.id, { $set: set }, { returnDocument: "after" }).select("emailReminders phone whatsappReminders").lean();
+    res.json({ emailReminders: user?.emailReminders !== false, phone: user?.phone ?? null, whatsappReminders: user?.whatsappReminders !== false });
   } catch (error) { next(error); }
 });
 

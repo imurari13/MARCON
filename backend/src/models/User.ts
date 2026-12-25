@@ -22,6 +22,11 @@ export interface IUser extends Document {
   mfaSecret?: string | null;
   mfaEnabled: boolean;
   organizationId: string;
+  /** Attendance reminder emails. In-app notifications are always created. */
+  emailReminders: boolean;
+  /** E.164, e.g. +919876543210 */
+  phone?: string | null;
+  whatsappReminders: boolean;
 }
 
 const userSchema = new Schema<IUser>(
@@ -78,6 +83,9 @@ const userSchema = new Schema<IUser>(
     ,mfaSecret: { type: String, select: false, default: null }
     ,mfaEnabled: { type: Boolean, default: false }
     ,organizationId: { type: String, required: true, default: "default", index: true }
+    ,emailReminders: { type: Boolean, default: true }
+    ,phone: { type: String, default: null }
+    ,whatsappReminders: { type: Boolean, default: true }
   },
   {
     timestamps: true

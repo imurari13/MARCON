@@ -8,9 +8,12 @@ import User from "../../models/User.js";
 import LeavePolicy from "../../models/LeavePolicy.js";
 import { audit } from "../../utils/audit.js";
 import Notification from "../../models/Notification.js";
+import { leaveEmail, sendEmail } from "../../utils/mailer.js";
 
 export const leaveRouter = Router();
 leaveRouter.use(requireAuth);
+
+const hrMailbox = { name: "HR", email: "hr@marcamor.com" };
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date").refine(isRealDate, "Enter a valid date");
 const createSchema = z.object({
@@ -33,8 +36,23 @@ leaveRouter.post("/", async (req, res, next) => {
     if (!p.success) { res.status(400).json({ error: p.error.issues[0]?.message ?? "Invalid request" }); return; }
     if (p.data.halfDay && p.data.startDate !== p.data.endDate) { res.status(400).json({ error: "Half-day leave must be for one day" }); return; }
     const days = p.data.halfDay ? 0.5 : Math.floor((Date.parse(`${p.data.endDate}T00:00:00Z`) - Date.parse(`${p.data.startDate}T00:00:00Z`)) / 86400000) + 1;
-    const user = await User.findById(res.locals.user.id).select("managerId");
+    const user = await User.findById(res.locals.user.id).select("managerId name email");
     const doc = await LeaveRequest.create({ ...p.data, userId: res.locals.user.id, durationDays: days, status: user?.managerId ? "PENDING_MANAGER" : "PENDING_HR" });
+    // The in-app notification is reliable even before an SMTP provider is configured.
+    // Email delivery will use the same approval transition once provider credentials are added.
+    const recipients = user?.managerId
+      ? [user.managerId]
+      : await User.find({ role: { $in: ["CEO", "HR"] }, isActive: true }).distinct("_id");
+    await Notification.insertMany(recipients.map((userId) => ({
+      userId,
+      title: "Leave request awaiting review",
+      body: `A ${doc.leaveType.toLowerCase()} leave request for ${doc.startDate} to ${doc.endDate} needs review.`,
+      type: "LEAVE",
+      link: "/leave",
+    })));
+    const reviewers = user?.managerId ? await User.find({ _id: user.managerId, isActive: true }).select("name email").lean() : await User.find({ role: { $in: ["CEO", "HR"] }, isActive: true }).select("name email").lean();
+    const emailRecipients = [...reviewers.filter((reviewer) => reviewer.email.toLowerCase() !== hrMailbox.email), hrMailbox];
+    void sendEmail(emailRecipients, `Leave request awaiting review — ${user?.name ?? "Employee"}`, leaveEmail("Leave request awaiting review", `${user?.name ?? "An employee"} requested ${doc.leaveType.toLowerCase()} leave from ${doc.startDate} to ${doc.endDate}.`));
     void audit(req, "LEAVE_REQUESTED", "LeaveRequest", doc.id, { leaveType: doc.leaveType, durationDays: days });
     res.status(201).json({ request: doc });
   } catch (e) { next(e); }
@@ -58,12 +76,12 @@ for (const [action, status] of [["approve", "APPROVED"], ["reject", "REJECTED"]]
       const actor = res.locals.user as { id: string; role: string };
       const request = await LeaveRequest.findById(requestId);
       if (!request || request.userId.toString() === actor.id) { res.status(409).json({ error: "Request is not pending or cannot be reviewed by you" }); return; }
-      const requester = await User.findById(request.userId).select("managerId");
+      const requester = await User.findById(request.userId).select("managerId name email");
       const managerStep = actor.role === "MANAGER" && requester?.managerId?.toString() === actor.id && request.status === "PENDING_MANAGER";
       const hrStep = ["CEO", "HR"].includes(actor.role) && ["PENDING_HR", "PENDING"].includes(request.status);
       if (!managerStep && !hrStep) { res.status(403).json({ error: "You are not the approver for this request" }); return; }
-      if (managerStep && status === "APPROVED") { request.status = "PENDING_HR"; request.managerApprovedBy = actor.id as never; await request.save(); await Notification.create({userId:request.userId,title:"Leave request forwarded",body:"Your manager approved the request; it is awaiting HR review.",type:"LEAVE",link:"/leave"}); void audit(req, "LEAVE_MANAGER_APPROVED", "LeaveRequest", request.id); res.json({ request }); return; }
-      request.status = status; request.reviewedBy = actor.id as never; request.reviewedAt = new Date(); await request.save(); await Notification.create({userId:request.userId,title:`Leave request ${status.toLowerCase()}`,body:`Your ${request.leaveType.toLowerCase()} leave request for ${request.startDate} to ${request.endDate} was ${status.toLowerCase()}.`,type:"LEAVE",link:"/leave"}); void audit(req, status === "APPROVED" ? "LEAVE_APPROVED" : "LEAVE_REJECTED", "LeaveRequest", request.id); const doc = request;
+      if (managerStep && status === "APPROVED") { request.status = "PENDING_HR"; request.managerApprovedBy = actor.id as never; await request.save(); await Notification.create({userId:request.userId,title:"Leave request forwarded",body:"Your manager approved the request; it is awaiting HR review.",type:"LEAVE",link:"/leave"}); const hrs=await User.find({role:{$in:["CEO","HR"]},isActive:true}).select("name email").lean(); const emailRecipients=[...hrs.filter((reviewer)=>reviewer.email.toLowerCase()!==hrMailbox.email),hrMailbox]; void sendEmail(emailRecipients,`Manager-approved leave awaiting HR — ${requester?.name??"Employee"}`,leaveEmail("Leave request forwarded",`${requester?.name??"An employee"}'s leave request was approved by their manager and is awaiting HR review.`)); void audit(req, "LEAVE_MANAGER_APPROVED", "LeaveRequest", request.id); res.json({ request }); return; }
+      request.status = status; request.reviewedBy = actor.id as never; request.reviewedAt = new Date(); await request.save(); await Notification.create({userId:request.userId,title:`Leave request ${status.toLowerCase()}`,body:`Your ${request.leaveType.toLowerCase()} leave request for ${request.startDate} to ${request.endDate} was ${status.toLowerCase()}.`,type:"LEAVE",link:"/leave"}); void sendEmail([requester??{}],`Leave request ${status.toLowerCase()}`,leaveEmail(`Leave request ${status.toLowerCase()}`, `Your ${request.leaveType.toLowerCase()} leave request for ${request.startDate} to ${request.endDate} was ${status.toLowerCase()}.`)); void audit(req, status === "APPROVED" ? "LEAVE_APPROVED" : "LEAVE_REJECTED", "LeaveRequest", request.id); const doc = request;
       if (!doc) { res.status(409).json({ error: "Request is not pending or cannot be reviewed by you" }); return; }
       res.json({ request: doc });
     } catch (e) { next(e); }

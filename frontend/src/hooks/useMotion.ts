@@ -1,34 +1,34 @@
 import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { gsap } from "gsap";
-import { SplitText } from "gsap/SplitText";
 import { reduced, whenReady } from "../lib/gsap";
 
 
-/** Cinematic stagger-in for every `[data-r]` block, plus a per-letter rise on the page title. Waits for any overlay to clear. */
+/** Quick stagger-in for every `[data-r]` block. Waits for any overlay to clear. */
 export function useReveal(ref: RefObject<HTMLElement | null>, deps: unknown[] = []) {
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root || reduced()) return;
     let ctx: gsap.Context | undefined;
-    let unhover = () => {};
-    gsap.set(root.querySelectorAll("[data-r]"), { opacity: 0 });
+    let observer: MutationObserver | undefined;
+    let frame = 0;
+    const reveal = () => {
+      const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-r]:not([data-revealed])"));
+      if (!nodes.length) return;
+      nodes.forEach(node => node.dataset.revealed = "true");
+      gsap.set(nodes, { opacity: 0, y: 18 });
+      gsap.to(nodes, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out", stagger: 0.035, clearProps: "transform,opacity" });
+    };
     const off = whenReady(() => {
       ctx = gsap.context(() => {
-        if (root.querySelector(".h1-in")) {
-          const split = SplitText.create(".h1-in", { type: "chars" });
-          gsap.fromTo(split.chars, { yPercent: 120, rotate: 9, color: "#ff3b2a" }, { yPercent: 0, rotate: 0, color: "#ffffff", duration: 0.6, ease: "expo.out", stagger: 0.02 });
-          const hs = split.chars.map((c) => {
-            const over = () => gsap.to(c, { yPercent: -12, color: "#ff5a3c", duration: 0.2, overwrite: "auto" });
-            const out = () => gsap.to(c, { yPercent: 0, color: "#ffffff", duration: 0.8, ease: "elastic.out(1,0.4)", overwrite: "auto" });
-            c.addEventListener("pointerenter", over); c.addEventListener("pointerleave", out);
-            return () => { c.removeEventListener("pointerenter", over); c.removeEventListener("pointerleave", out); };
-          });
-          unhover = () => hs.forEach((f) => f());
-        }
-        gsap.fromTo("[data-r]", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out", stagger: 0.035, clearProps: "transform,opacity" });
+        reveal();
       }, root);
+      observer = new MutationObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(reveal);
+      });
+      observer.observe(root, { childList: true, subtree: true });
     });
-    return () => { off(); unhover(); ctx?.revert(); gsap.set(root.querySelectorAll("[data-r]"), { clearProps: "opacity" }); };
+    return () => { cancelAnimationFrame(frame); observer?.disconnect(); off(); ctx?.revert(); gsap.set(root.querySelectorAll("[data-r]"), { clearProps: "opacity,transform" }); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }

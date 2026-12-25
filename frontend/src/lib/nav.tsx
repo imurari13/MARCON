@@ -12,7 +12,7 @@ export interface NavGroup { id: string; label: string; items: NavItem[] }
 /** The one source of truth for where things live: sidebar, mobile sheet, breadcrumbs and the command palette all read it. */
 export const NAV: NavGroup[] = [
   { id: "home", label: "", items: [
-    { to: "/dashboard", label: "Overview", icon: <IconHome />, keywords: "home dashboard today" },
+    { to: "/dashboard", label: "Home", icon: <IconHome />, keywords: "overview dashboard today" },
   ] },
   { id: "time", label: "My time", items: [
     { to: "/attendance", label: "Attendance", icon: <IconClock />, keywords: "check in check out punch hours" },

@@ -42,7 +42,7 @@ export default function Dock({ role, name, email, unread, dark, onTheme, onSearc
           <button onClick={onSignOut}><i><IconLogout /></i><span><b>Sign out</b></span></button>
         </div>
       )}
-      <NavLink to="/dashboard" className="dk"><IconHome /><span>City</span></NavLink>
+      <NavLink to="/dashboard" className="dk"><IconHome /><span>Home</span></NavLink>
       {groups.map((g) => { const here = inGroup(g.id); return (
         <button key={g.id} className={`dk${here ? " active" : ""}${open === g.id ? " open" : ""}`} aria-expanded={open === g.id} aria-controls="district" onClick={() => setOpen(open === g.id ? null : g.id)} onPointerEnter={(e) => { if (open && e.pointerType === "mouse") setOpen(g.id); }}>
           {here?.icon ?? GROUP_ICON[g.id]}<span>{here?.label ?? g.label}</span>

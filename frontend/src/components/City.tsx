@@ -140,7 +140,7 @@ export default function City() {
     <div className={`city ${phaseAt(Math.floor(shown))}${ready ? " ready" : ""}${home ? " home" : ""}${hover ? " aim" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; }} onPointerLeave={() => { press.current = null; setHover(null); }}>
       {on ? <canvas ref={canvas} aria-hidden="true" /> : <DayScene start={user?.workStartTime ?? "09:00"} end={user?.workEndTime ?? "18:00"} town={user ? town ?? undefined : { total: 96, lit: 58 }} />}
       {on && ready && (
-        <nav className="signs" aria-label="City map">
+        <nav className="signs" aria-label="Workspace map">
           {shownSigns.map((p) => {
             const item = ITEMS.get(p.to)!, badge = badges[p.to];
             return (

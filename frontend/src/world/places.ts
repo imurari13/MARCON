@@ -19,7 +19,7 @@ const deg = (d: number) => (d * Math.PI) / 180;
 export const PLACES: Place[] = [
   { to: "/employees", what: "The tower", x: 0, z: 0, h: 21, az: deg(28), el: 0.3, dist: 34, look: 8, pad: 5, rank: 1 },
   { to: "/attendance", what: "The clock tower", x: 12, z: -7, h: 17.5, az: deg(52), el: 0.2, dist: 25, look: 9, pad: 4, rank: 1 },
-  { to: "/admin", what: "City hall", x: -12, z: -7, h: 10, az: deg(-28), el: 0.3, dist: 22, look: 3.5, pad: 5, rank: 5 },
+  { to: "/admin", what: "Admin office", x: -12, z: -7, h: 10, az: deg(-28), el: 0.3, dist: 22, look: 3.5, pad: 5, rank: 5 },
   { to: "/reports", what: "The skyline", x: 1, z: -16, h: 16, az: deg(150), el: 0.24, dist: 28, look: 6, pad: 5, rank: 3 },
   { to: "/payroll", what: "The bank", x: -14, z: 7, h: 9, az: deg(-64), el: 0.36, dist: 20, look: 3, pad: 5, rank: 2 },
   { to: "/documents", what: "The library", x: -23, z: -2, h: 8, az: deg(-76), el: 0.3, dist: 20, look: 2.6, pad: 4.6, rank: 4 },

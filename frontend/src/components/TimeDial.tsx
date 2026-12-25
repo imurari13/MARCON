@@ -11,7 +11,7 @@ export default function TimeDial() {
   return (
     <div className="timedial">
       <output>{clock(h)}</output>
-      <input type="range" min="0" max="23.95" step="0.05" value={h} aria-label="Time of day in the city" aria-valuetext={clock(h)} onChange={(e) => setCity({ hour: Number(e.target.value) })} />
+      <input type="range" min="0" max="23.95" step="0.05" value={h} aria-label="Time of day in the 3D view" aria-valuetext={clock(h)} onChange={(e) => setCity({ hour: Number(e.target.value) })} />
       <button onClick={() => setCity({ hour: null })} disabled={hour === null}>Now</button>
     </div>
   );

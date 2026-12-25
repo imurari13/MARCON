@@ -74,7 +74,7 @@ export default function Layout() {
         <div className="workspace">
           <header className="appbar">
             <Link to="/dashboard" className="brand" aria-label="MarcOn home"><img src="/marcamor-mark.png" width="30" height="30" alt="" /><b>MarcOn</b></Link>
-            {!home && <Link to="/dashboard" className="fly-back"><IconArrowLeft />Back to the city</Link>}
+            {!home && <Link to="/dashboard" className="fly-back"><IconArrowLeft />Back to home</Link>}
           </header>
           <header className="topbar">
             <Link to="/dashboard" className="brand" aria-label="MarcOn home"><img src="/marcamor-mark.png" width="26" height="26" alt="" /><b>{here?.label ?? "MarcOn"}</b></Link>
